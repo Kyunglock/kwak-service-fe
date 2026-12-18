@@ -650,6 +650,19 @@ export interface MarketQuestionResponse {
   stockNm: string | null;
   /** 자연어 답변. JSON 아님 */
   answer: string;
+  /** 답변 근거(기사·공시). 근거 없이 답한 경우 빈 배열. 구버전 서버는 필드가 없다 */
+  sources?: MarketQuestionSource[];
+}
+
+export interface MarketQuestionSource {
+  kind: "NEWS" | "FILING";
+  title: string;
+  /** 언론사 또는 "SEC" */
+  source: string | null;
+  /** http(s) 주소만 온다. 없으면 null */
+  url: string | null;
+  /** 기사: "yyyy-MM-dd HH:mm", 공시: "yyyy-MM-dd" */
+  publishedAt: string | null;
 }
 
 export interface TradeConfirmItem {

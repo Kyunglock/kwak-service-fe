@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
+  ExternalLink,
   ImagePlus,
   Loader2,
   Sparkles,
@@ -8,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import type {
+  MarketQuestionSource,
   PortfolioResponse,
   TradeConfirmResponse,
   TradeDraftResponse,
@@ -18,7 +20,11 @@ import {
   captureTradeText,
 } from "@/app/services/tradeCaptureService";
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
-import { detectQuestionIntent } from "./questionIntent";
+import {
+  SUPPORTED_QUESTIONS_GUIDE,
+  detectQuestionIntent,
+  looksLikeQuestion,
+} from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 
 /** 서버 상한(4MB)과 맞춘다 — 올리기 전에 걸러 왕복을 줄인다. */
@@ -36,11 +42,19 @@ const EXAMPLES = [
   "삼성전자 5주 71,000원에 매도했어",
   "엔비디아 2주 매수, 단가는 180.5",
   "올해 애플 가장 많이 하락했던 날 무슨 일이 있었는지 알려줘",
+  "애플 어제 무슨 일 있었어?",
 ];
 
 type Message =
   | { id: string; role: "user"; text: string; imageUrl?: string }
-  | { id: string; role: "assistant"; kind: "text"; text: string; tone?: "error" }
+  | {
+      id: string;
+      role: "assistant";
+      kind: "text";
+      text: string;
+      tone?: "error";
+      sources?: MarketQuestionSource[];
+    }
   | {
       id: string;
       role: "assistant";
@@ -163,6 +177,7 @@ export function AiAssistant() {
           role: "assistant",
           kind: "text",
           text: res.data.data.answer,
+          sources: res.data.data.sources ?? [],
         });
         return;
       }
@@ -174,11 +189,13 @@ export function AiAssistant() {
       const draft = res.data.data;
 
       if (draft.items.length === 0) {
+        // 질문 트리거엔 안 걸렸지만 질문처럼 보이는 문장이면 "매매 내역을 찾지 못했다"
+        // 대신 물어볼 수 있는 질문 예시를 보여 준다.
         push({
           id: nextId(),
           role: "assistant",
           kind: "text",
-          text: draft.notice,
+          text: !file && looksLikeQuestion(text) ? SUPPORTED_QUESTIONS_GUIDE : draft.notice,
         });
       } else {
         push({
@@ -385,6 +402,9 @@ export function AiAssistant() {
                   >
                     {m.text}
                   </p>
+                  {m.kind === "text" && m.sources && m.sources.length > 0 && (
+                    <SourceList sources={m.sources} />
+                  )}
                   {m.kind === "draft" && (
                     <TradeDraftCard draft={m.draft} onSaved={handleSaved} />
                   )}
@@ -406,6 +426,40 @@ export function AiAssistant() {
           <div className="pt-3 flex-shrink-0">{composer}</div>
         </>
       )}
+    </div>
+  );
+}
+
+/** 답변 근거(기사·공시) 목록. 주소가 없는 근거는 제목만 보여 준다. */
+function SourceList({ sources }: { sources: MarketQuestionSource[] }) {
+  return (
+    <div className="rounded-xl border border-border bg-card px-3 py-2">
+      <p className="text-xs font-medium text-faint-foreground mb-1">근거</p>
+      <ul className="space-y-1">
+        {sources.map((s, i) => {
+          const meta = [s.kind === "FILING" ? "공시" : s.source, s.publishedAt]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <li key={`${s.kind}-${i}`} className="text-xs leading-relaxed">
+              {s.url ? (
+                <a
+                  href={s.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-start gap-1 text-muted-foreground hover:text-foreground underline-offset-2 hover:underline break-words"
+                >
+                  <span>{s.title}</span>
+                  <ExternalLink className="w-3 h-3 mt-0.5 flex-shrink-0" />
+                </a>
+              ) : (
+                <span className="text-muted-foreground break-words">{s.title}</span>
+              )}
+              {meta && <span className="ml-1 text-faint-foreground">({meta})</span>}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import type {
+  MarketQuestionFollowUp,
   MarketQuestionSource,
   PortfolioResponse,
   TradeConfirmResponse,
@@ -22,8 +23,8 @@ import {
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
 import {
   SUPPORTED_QUESTIONS_GUIDE,
-  detectQuestionIntent,
   looksLikeQuestion,
+  routeInput,
 } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 
@@ -63,6 +64,13 @@ type Message =
       draft: TradeDraftResponse;
     };
 
+/** 되묻는 칸별 입력 안내 */
+const FOLLOW_UP_HINTS: Record<MarketQuestionFollowUp["awaiting"], { label: string; placeholder: string }> = {
+  DATE: { label: "날짜를 알려주세요", placeholder: "예: 어제, 12월 15일, 지난 금요일" },
+  STOCK: { label: "종목을 알려주세요", placeholder: "예: 애플, AAPL, 삼성전자" },
+  PERIOD: { label: "기간을 알려주세요", placeholder: "예: 올해, 최근 3개월, 작년" },
+};
+
 let messageSeq = 0;
 const nextId = () => `m${++messageSeq}`;
 
@@ -72,6 +80,8 @@ export function AiAssistant() {
   const [portfolioLoaded, setPortfolioLoaded] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
+  // 되물은 질문의 문맥. 다음 입력 한 번에만 쓰고 바로 잊는다
+  const [followUp, setFollowUp] = useState<MarketQuestionFollowUp | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -141,8 +151,11 @@ export function AiAssistant() {
     if (!text && !file) return;
 
     // 이미지가 있으면 항상 매매기록 경로(스크린샷은 질문일 수 없다).
+    // 되묻기에 답하는 중이면 짧은 답도 질문 경로로 간다(routeInput 참고).
     // 질문 경로는 포트폴리오가 필요 없으므로 아래 포트폴리오 가드보다 먼저 갈린다.
-    const isQuestion = !file && detectQuestionIntent(text);
+    const isQuestion =
+      routeInput({ text, hasImage: !!file, hasFollowUp: !!followUp }) === "question";
+    const carriedFollowUp = isQuestion ? followUp : null;
 
     if (!isQuestion && !portfolioId) {
       push({
@@ -163,6 +176,8 @@ export function AiAssistant() {
     });
     setInput("");
     setInputError(null);
+    // 문맥은 이번 한 번만 — 답이 또 되묻기면 응답의 followUp 으로 다시 채워진다
+    setFollowUp(null);
     // 파일 핸들은 요청에 쓰이므로 미리보기 URL은 남기고 선택만 해제한다
     setImageFile(null);
     setImagePreview(null);
@@ -171,7 +186,8 @@ export function AiAssistant() {
 
     try {
       if (isQuestion) {
-        const res = await askMarketQuestion(text);
+        const res = await askMarketQuestion(text, carriedFollowUp);
+        setFollowUp(res.data.data.followUp ?? null);
         push({
           id: nextId(),
           role: "assistant",
@@ -262,6 +278,24 @@ export function AiAssistant() {
         </div>
       )}
 
+      {followUp && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-1.5">
+          <p className="text-xs text-muted-foreground truncate">
+            <span className="text-faint-foreground">이어서 답하는 중 · </span>
+            {followUp.stockName ? `${followUp.stockName} · ` : ""}
+            {FOLLOW_UP_HINTS[followUp.awaiting]?.label ?? "이어서 알려주세요"}
+          </p>
+          <button
+            type="button"
+            onClick={() => setFollowUp(null)}
+            className="p-1 rounded-md text-muted-foreground hover:text-foreground flex-shrink-0"
+            aria-label="이어서 답하기 취소"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       <div className="rounded-2xl border border-border bg-card focus-within:border-primary/40 transition-colors">
         <textarea
           value={input}
@@ -270,7 +304,10 @@ export function AiAssistant() {
           rows={2}
           maxLength={2000}
           disabled={pending}
-          placeholder="무엇을 사고 파셨는지, 혹은 시황을 물어보세요. 증권사 화면을 캡처해 올려도 됩니다."
+          placeholder={
+            (followUp && FOLLOW_UP_HINTS[followUp.awaiting]?.placeholder) ||
+            "무엇을 사고 파셨는지, 혹은 시황을 물어보세요. 증권사 화면을 캡처해 올려도 됩니다."
+          }
           className="w-full bg-transparent px-4 pt-3 pb-1 text-sm text-foreground placeholder-faint-foreground resize-none focus:outline-none disabled:opacity-60"
         />
         <div className="flex items-center justify-between px-3 pb-2">

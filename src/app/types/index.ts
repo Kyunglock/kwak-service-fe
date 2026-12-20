@@ -652,6 +652,16 @@ export interface MarketQuestionResponse {
   answer: string;
   /** 답변 근거(기사·공시). 근거 없이 답한 경우 빈 배열. 구버전 서버는 필드가 없다 */
   sources?: MarketQuestionSource[];
+  /** 정보가 모자라 되물었을 때만 온다. 다음 질문에 그대로 돌려보낸다 */
+  followUp?: MarketQuestionFollowUp | null;
+}
+
+/** 되묻기 문맥. 서버는 저장하지 않으므로 클라이언트가 한 번 기억했다가 돌려보낸다 */
+export interface MarketQuestionFollowUp {
+  awaiting: "DATE" | "STOCK" | "PERIOD";
+  questionType: string;
+  stockName: string | null;
+  periodHint: string | null;
 }
 
 export interface MarketQuestionSource {

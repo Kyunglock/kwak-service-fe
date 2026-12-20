@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectQuestionIntent, looksLikeQuestion } from "./questionIntent";
+import { detectQuestionIntent, looksLikeQuestion, routeInput } from "./questionIntent";
 
 // 매매기록 예문(AiAssistant.tsx 의 EXAMPLES 앞 3개)이 질문으로 오탐되지 않는 것이
 // 이 테스트의 핵심이다 — 오탐되면 매매기록을 입력했는데 시황 질문 경로로 새서
@@ -66,5 +66,27 @@ describe("looksLikeQuestion", () => {
     expect(looksLikeQuestion("어제 애플 10주를 230달러에 샀어")).toBe(false);
     expect(looksLikeQuestion("삼성전자 5주 71,000원에 매도했어")).toBe(false);
     expect(looksLikeQuestion("엔비디아 2주 매수, 단가는 180.5")).toBe(false);
+  });
+});
+
+describe("routeInput", () => {
+  const route = (text: string, hasFollowUp = false, hasImage = false) =>
+    routeInput({ text, hasFollowUp, hasImage });
+
+  it("되묻기에 답하는 중이면 짧은 답도 질문 경로로 보낸다", () => {
+    expect(route("어제", true)).toBe("question");
+    expect(route("애플", true)).toBe("question");
+    expect(route("최근 3개월", true)).toBe("question");
+  });
+
+  it("되묻기 중이어도 매매기록 문장이나 이미지는 매매기록으로 보낸다", () => {
+    expect(route("어제 애플 10주를 230달러에 샀어", true)).toBe("trade");
+    expect(route("", true, true)).toBe("trade");
+  });
+
+  it("되묻기 중이 아니면 기존 트리거 판단을 따른다", () => {
+    expect(route("어제")).toBe("trade");
+    expect(route("애플 어제 무슨 일 있었어?")).toBe("question");
+    expect(route("엔비디아 2주 매수, 단가는 180.5")).toBe("trade");
   });
 });

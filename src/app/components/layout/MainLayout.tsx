@@ -17,6 +17,7 @@ import { InvestmentSurvey } from "@/app/components/survey/InvestmentSurvey";
 import { StockRecommendations } from "@/app/components/market/StockRecommendations";
 import { InsightsDashboard } from "@/app/components/market/InsightsDashboard";
 import { InvestorTypeDashboard } from "@/app/components/market/InvestorTypeDashboard";
+import { WeatherDashboard } from "@/app/components/market/weather/WeatherDashboard";
 import { ActivityLog } from "@/app/components/activity/ActivityLog";
 import { Portfolio } from "@/app/components/portfolio/Portfolio";
 import { AiAssistant } from "@/app/components/assistant/AiAssistant";
@@ -293,6 +294,10 @@ export function MainLayout() {
                 <div className="w-full max-w-4xl mx-auto">
                   <GuruPortfolio />
                 </div>
+              </TabsContent>
+
+              <TabsContent value="weather" className="mt-0">
+                <WeatherDashboard admin={isAdmin === true} />
               </TabsContent>
 
               <TabsContent value="investor-type" className="mt-0">

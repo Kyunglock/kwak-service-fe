@@ -7,6 +7,7 @@ import {
   PieChart,
   Crown,
   Sparkles,
+  CloudSun,
   History,
   LogOut,
   LogIn,
@@ -127,6 +128,18 @@ export function SideMenu({
             >
               <Bot className="w-5 h-5 flex-shrink-0" />
               <span className="font-medium">AI 어시스턴트</span>
+            </button>
+
+            <button
+              onClick={() => handleTabClick("weather")}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
+                activeTab === "weather"
+                  ? "bg-accent text-primary font-semibold"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+              }`}
+            >
+              <CloudSun className="w-5 h-5 flex-shrink-0" />
+              <span className="font-medium">주식 일기예보</span>
             </button>
 
             <button

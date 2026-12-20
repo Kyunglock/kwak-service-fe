@@ -1,27 +1,27 @@
 // theme.css :root 의 사본. CSS 변수를 쓸 수 없는 곳(recharts 의 SVG 속성 등)에서만 쓴다.
 // 값을 바꿀 땐 theme.css 와 함께 바꾼다 — tokens.test.ts 가 둘의 일치를 검사한다.
 export const THEME = {
-  background: '#FAF6EE',
-  card: '#FFFDF8',
-  muted: '#F3ECDF',
-  accent: '#FAEEE6',
-  border: '#EADFCC',
-  borderSoft: '#F0E6D6',
-  foreground: '#3B2F26',
-  mutedForeground: '#6B5747',
-  faintForeground: '#776352',
-  primary: '#A94F2B',
-  primaryStrong: '#8E4123',
-  primaryForeground: '#FFF8F0',
-  up: '#38704A',
-  down: '#B3302F',
-  success: '#4E6C4F',
-  warning: '#87590C',
-  destructive: '#B83A2E',
+  background: '#F1F4F9',
+  card: '#FFFFFF',
+  muted: '#F2F5FA',
+  accent: '#EAF2FF',
+  border: '#DCE4EF',
+  borderSoft: '#E9EFF8',
+  foreground: '#14243D',
+  mutedForeground: '#53657F',
+  faintForeground: '#566982',
+  primary: '#205BE1',
+  primaryStrong: '#1847B8',
+  primaryForeground: '#FFFFFF',
+  up: '#BB2241',
+  down: '#205FD1',
+  success: '#066B59',
+  warning: '#875507',
+  destructive: '#BA2944',
 } as const;
 
 // 차트 계열색. 앞 5색은 진한 톤(흰 라벨), CHART_COLORS_10 의 뒤 5색은 같은 계열의 옅은 톤(갈색 라벨).
-export const CHART_COLORS = ['#A94F2B', '#4E6C4F', '#87590C', '#3F6290', '#7A4E63'] as const;
+export const CHART_COLORS = ['#205BE1', '#066B59', '#875507', '#395598', '#7152BE'] as const;
 
 // 10색이 필요한 파이·막대(종목·배당 비중)용: 진한 5색 + 같은 계열의 옅은 5색 (모두 불투명)
 export const CHART_COLORS_10 = [...CHART_COLORS, '#E8B79C', '#B7CDB0', '#EBCB8B', '#AFC2DD', '#D9B8C6'] as const;

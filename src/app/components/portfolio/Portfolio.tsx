@@ -1,27 +1,19 @@
 import { useState, useEffect, useCallback } from "react";
 import { Briefcase, Plus, FolderOpen, Settings } from "lucide-react";
-import type {
-  PortfolioResponse,
-  StockPrice,
-  PortfolioItemResponse,
-  TransactionResponse,
-} from "@/app/types";
+import type { PortfolioResponse, StockPrice, PortfolioItemResponse, TransactionResponse } from "@/app/types";
 import {
   getPortfolioDashboard,
   getPortfolioDetail,
   getPortfoliosByUser,
 } from "@/app/services/portfolioService";
 import { removeTransaction } from "@/app/services/transactionService";
-import {
-  getStocksWithPrice,
-  type StockWithPrice,
-} from "@/app/services/stockService";
+import { getStocksWithPrice, type StockWithPrice } from "@/app/services/stockService";
 import { TradeDialog } from "@/app/components/portfolio/TradeDialog";
 import { EditTradeDialog } from "@/app/components/portfolio/EditTradeDialog";
 import { ManagePortfolioDialog } from "@/app/components/portfolio/ManagePortfolioDialog";
 import { PositionList } from "@/app/components/portfolio/PositionList";
 import { TradeHistoryList } from "@/app/components/portfolio/TradeHistoryList";
-import { PortfolioAnalysis } from "@/app/components/portfolio/PortfolioAnalysis";
+import { HoldingsDesk } from "./HoldingsDesk";
 import { CurrencyToggleButton } from "@/app/components/ui/CurrencyToggleButton";
 import { MarketBriefingModal } from "@/app/components/market/MarketBriefingModal";
 
@@ -39,17 +31,16 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isManagePortfolioOpen, setIsManagePortfolioOpen] = useState(false);
   const [openTradeAfterPortfolio, setOpenTradeAfterPortfolio] = useState(false);
-  const [editingTransaction, setEditingTransaction] =
-    useState<TransactionResponse | null>(null);
+  const [editingTransaction, setEditingTransaction] = useState<TransactionResponse | null>(null);
 
   // positions에 stock 정보가 embed되어 있으므로 별도 stocks API 불필요
   const stocks: StockWithPrice[] = positions.map((pos) => ({
     stockCd: pos.stockCd,
     stockNm: pos.stockNm ?? pos.stockCd,
     stockNmKo: pos.stockNmKo,
-    sector: pos.sector ?? '',
-    sectorKo: pos.sectorKo ?? '',
-    priceDt: pos.priceDt ?? '',
+    sector: pos.sector ?? "",
+    sectorKo: pos.sectorKo ?? "",
+    priceDt: pos.priceDt ?? "",
     openPrice: 0,
     highPrice: 0,
     lowPrice: 0,
@@ -101,10 +92,13 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
     }
   }, []);
 
-  const handlePortfolioSelect = useCallback((portfolioId: number) => {
-    setCurrentPortfolioId(portfolioId);
-    fetchPortfolioDetail(portfolioId);
-  }, [fetchPortfolioDetail]);
+  const handlePortfolioSelect = useCallback(
+    (portfolioId: number) => {
+      setCurrentPortfolioId(portfolioId);
+      fetchPortfolioDetail(portfolioId);
+    },
+    [fetchPortfolioDetail],
+  );
 
   const handleTradeComplete = useCallback(async () => {
     await fetchPortfolioDetail(currentPortfolioId);
@@ -124,12 +118,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
   }, []);
 
   const handleDeleteTransaction = async (tx: TransactionResponse) => {
-    if (
-      !confirm(
-        `${tx.stockCd} ${tx.transType === "BUY" ? "매수" : "매도"} 내역을 삭제할까요?`,
-      )
-    )
-      return;
+    if (!confirm(`${tx.stockCd} ${tx.transType === "BUY" ? "매수" : "매도"} 내역을 삭제할까요?`)) return;
     try {
       await removeTransaction(tx.transId);
       await fetchPortfolioDetail(currentPortfolioId);
@@ -167,6 +156,15 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
     [currentPortfolioId],
   );
 
+  const history = (
+    <TradeHistoryList
+      transactions={transactions}
+      stocks={stocks}
+      onEdit={setEditingTransaction}
+      onDelete={handleDeleteTransaction}
+      onAddClick={handleAddClick}
+    />
+  );
   return (
     <div className="space-y-5">
       {/* 시황 브리핑 모달 — 탭 진입 시 자동, summaryDt당 1회. 데이터 없음/실패 시 안 뜸 */}
@@ -241,8 +239,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         onEditComplete={handleTradeComplete}
       />
 
-      {/* 보유종목 + 매매내역 2열 그리드 */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+      {loading || !positions.length ? (
         <PositionList
           positions={positions}
           loading={loading}
@@ -250,27 +247,20 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
           stocks={stocks}
           onAddClick={handleAddClick}
         />
-        <TradeHistoryList
-          transactions={transactions}
-          stocks={stocks}
-          onEdit={(tx) => setEditingTransaction(tx)}
-          onDelete={handleDeleteTransaction}
-          onAddClick={handleAddClick}
-        />
-      </div>
-
-      {/* 자산 분석 차트 — 데이터를 부모에서 내려줘 중복 API 호출 없음 */}
-      <div className="border-t border-border pt-6">
-        <PortfolioAnalysis
-          stockPrices={stockPrices}
-          embedded
-          portfolioId={currentPortfolioId}
-          positions={positions}
-          transactions={transactions}
-          stocks={stocks}
-          isLoading={loading}
-        />
-      </div>
+      ) : null}
+      {!loading &&
+        (positions.length ? (
+          <HoldingsDesk
+            key={currentPortfolioId}
+            positions={positions}
+            transactions={transactions}
+            stockPrices={stockPrices}
+          >
+            {history}
+          </HoldingsDesk>
+        ) : (
+          history
+        ))}
     </div>
   );
 }

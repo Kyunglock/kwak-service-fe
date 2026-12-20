@@ -6,6 +6,7 @@ export interface Forecast {
   player: number;
   name: string;
   proxy: boolean;
+  mine?: boolean;
   canStop: boolean;
   ticker: string;
   benchmark: string;

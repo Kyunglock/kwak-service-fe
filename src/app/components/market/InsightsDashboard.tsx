@@ -3,18 +3,14 @@ import { PieChart, RefreshCw, Sparkles, AlertTriangle, ClipboardList, ArrowLeft 
 import { CurrencyToggleButton } from "@/app/components/ui/CurrencyToggleButton";
 import { getAllInsightResults } from "@/app/services/insightService";
 import { getSurveyWithMyResponses } from "@/app/services/surveyService";
-import type {
-  InsightResultResponse,
-  SurveyWithMyResponse,
-  ApiResponse,
-} from "@/app/types";
+import type { InsightResultResponse, SurveyWithMyResponse, ApiResponse } from "@/app/types";
 
 import { ProfileFitCard } from "./insights/ProfileFitCard";
 import { DividendInsightCard } from "./insights/DividendInsightCard";
 import { InvestmentSurvey } from "@/app/components/survey/InvestmentSurvey";
 import { useInsightBuild } from "@/app/hooks/useInsightBuild";
 
-export function InsightsDashboard() {
+export function InsightsDashboard({ profileOnly = false }: { profileOnly?: boolean }) {
   const [insightResults, setInsightResults] = useState<InsightResultResponse[]>([]);
   // 성향 설문(RISK_PROFILE) 완료 여부 — null이면 확인 중
   const [hasRiskProfile, setHasRiskProfile] = useState<boolean | null>(null);
@@ -39,16 +35,14 @@ export function InsightsDashboard() {
         setHasRiskProfile(
           list.some(
             (s) =>
-              s.surveyTypeCode === "RISK_PROFILE" &&
-              (s.responseId != null || s.statusCode === "COMPLETED"),
+              s.surveyTypeCode === "RISK_PROFILE" && (s.responseId != null || s.statusCode === "COMPLETED"),
           ),
         );
       })
       .catch(() => setHasRiskProfile(false));
   }, []);
 
-  const findResult = (typeCd: string) =>
-    insightResults.find((r) => r.resultTypeCd === typeCd) ?? null;
+  const findResult = (typeCd: string) => insightResults.find((r) => r.resultTypeCd === typeCd) ?? null;
 
   // 설문 완료 → 대시보드 복귀 (결과 생성은 사용자가 직접)
   const handleSurveyComplete = () => {
@@ -79,7 +73,9 @@ export function InsightsDashboard() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <PieChart className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">투자자 인사이트</h2>
+          <h2 className="text-lg font-semibold text-foreground">
+            {profileOnly ? "투자 성향 점검 · 계정 기준" : "투자자 인사이트"}
+          </h2>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -146,18 +142,22 @@ export function InsightsDashboard() {
       {status === "FAILED" && (
         <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 text-destructive flex-shrink-0" />
-          <p className="text-xs text-destructive">분석에 실패했습니다. 잠시 후 "결과 생성"을 다시 눌러주세요.</p>
+          <p className="text-xs text-destructive">
+            분석에 실패했습니다. 잠시 후 "결과 생성"을 다시 눌러주세요.
+          </p>
         </div>
       )}
 
       {/* 성향 적합도 + 배당 인사이트 2열 (모바일은 1열) — 설문 미완료 시 흐림 처리 */}
       <div
-        className={`grid grid-cols-1 lg:grid-cols-2 gap-5 items-start ${
+        className={`grid grid-cols-1 ${profileOnly ? "" : "lg:grid-cols-2"} gap-5 items-start ${
           surveyRequired ? "opacity-40 pointer-events-none select-none" : ""
         }`}
       >
         <ProfileFitCard insightResult={findResult("PROFILE_FIT")} building={isProcessing} />
-        <DividendInsightCard insightResult={findResult("DIVIDEND_INSIGHT")} building={isProcessing} />
+        {!profileOnly && (
+          <DividendInsightCard insightResult={findResult("DIVIDEND_INSIGHT")} building={isProcessing} />
+        )}
       </div>
     </div>
   );

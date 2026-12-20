@@ -1,20 +1,5 @@
-import { Badge } from "@/app/components/ui/feedback/badge";
 import { Button } from "@/app/components/ui/form/button";
-import {
-  Bot,
-  Briefcase,
-  ClipboardList,
-  PieChart,
-  Crown,
-  Sparkles,
-  CloudSun,
-  History,
-  LogOut,
-  LogIn,
-  Shield,
-  X,
-} from "lucide-react";
-
+import { MessageSquare, LayoutDashboard, CloudSun, LogOut, LogIn, Shield, X } from "lucide-react";
 interface SideMenuProps {
   isOpen: boolean;
   onClose: () => void;
@@ -35,7 +20,7 @@ export function SideMenu({
   isLoggedIn,
   isAdmin,
   activeTab,
-  incompleteSurveyCount,
+
   onTabChange,
   onLogout,
   onNavigateToLogin,
@@ -76,7 +61,7 @@ export function SideMenu({
         className={`
           fixed lg:sticky lg:top-0 lg:h-screen
           inset-y-0 left-0
-          w-64 flex-shrink-0
+          desk-menu w-64 lg:w-[200px] flex-shrink-0
           bg-card border-r border-border shadow-float
           flex flex-col
           z-[70] lg:z-auto
@@ -86,11 +71,15 @@ export function SideMenu({
         onClick={(e) => e.stopPropagation()}
       >
         {/* 사이드바 헤더 */}
-        <div className="bg-card border-b border-border text-foreground p-4 flex-shrink-0">
+        <div className="p-5 flex-shrink-0">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-lg font-bold">🧭 주식 나침반</h1>
-              <p className="text-xs text-muted-foreground mt-1">S&amp;P 500 포트폴리오 관리</p>
+              <h1 className="flex gap-2 items-center text-lg font-bold">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="#80b2ff">
+                  <path d="M2 21 10 3h4L8 21zM11 21l5-12 6 12h-5l-1-4-1 4z" />
+                </svg>
+                주식 나침반
+              </h1>
             </div>
             <Button
               variant="ghost"
@@ -104,118 +93,26 @@ export function SideMenu({
         </div>
 
         {/* 네비게이션 */}
-        <nav className="flex-1 p-4 overflow-y-auto">
-          <div className="space-y-1">
-            <button
-              onClick={() => handleTabClick("portfolio")}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-                activeTab === "portfolio"
-                  ? "bg-accent text-primary font-semibold"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
-            >
-              <Briefcase className="w-5 h-5 flex-shrink-0" />
-              <span className="font-medium">종목</span>
-            </button>
-
-            <button
-              onClick={() => handleTabClick("assistant")}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-                activeTab === "assistant"
-                  ? "bg-accent text-primary font-semibold"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
-            >
-              <Bot className="w-5 h-5 flex-shrink-0" />
-              <span className="font-medium">AI 어시스턴트</span>
-            </button>
-
-            <button
-              onClick={() => handleTabClick("weather")}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-                activeTab === "weather"
-                  ? "bg-accent text-primary font-semibold"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
-            >
-              <CloudSun className="w-5 h-5 flex-shrink-0" />
-              <span className="font-medium">주식 일기예보</span>
-            </button>
-
-            <button
-              onClick={() => handleTabClick("investor-type")}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-                activeTab === "investor-type"
-                  ? "bg-accent text-primary font-semibold"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
-            >
-              <Sparkles className="w-5 h-5 flex-shrink-0" />
-              <span className="font-medium">투자 놀이터</span>
-            </button>
-
-            <button
-              onClick={() => handleTabClick("insights")}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-                activeTab === "insights"
-                  ? "bg-accent text-primary font-semibold"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
-            >
-              <PieChart className="w-5 h-5 flex-shrink-0" />
-              <span className="font-medium">인사이트</span>
-            </button>
-
-            <button
-              onClick={() => handleTabClick("survey")}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors relative ${
-                activeTab === "survey"
-                  ? "bg-accent text-primary font-semibold"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
-            >
-              <ClipboardList className="w-5 h-5 flex-shrink-0" />
-              <span className="font-medium">설문/통계</span>
-              {incompleteSurveyCount > 0 && (
-                <Badge
-                  variant="destructive"
-                  className="ml-auto h-6 w-6 flex items-center justify-center p-0 text-xs bg-primary text-primary-foreground rounded-full"
-                >
-                  {incompleteSurveyCount}
-                </Badge>
-              )}
-            </button>
-
-            <button
-              onClick={() => handleTabClick("competition")}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-                activeTab === "competition"
-                  ? "bg-accent text-primary font-semibold"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
-            >
-              <Crown className="w-5 h-5 flex-shrink-0" />
-              <span className="font-medium">투자 대가</span>
-            </button>
-
-            {/* 활동 내역은 관리자 전용 */}
-            {isAdmin && (
+        <nav className="flex-1 flex flex-col p-3 overflow-y-auto">
+          <div className="space-y-2 mb-auto">
+            {(
+              [
+                ["portfolio", "포트폴리오", LayoutDashboard],
+                ["assistant", "AI 어시스턴트", MessageSquare],
+                ["weather", "주식 일기예보", CloudSun],
+              ] as const
+            ).map(([id, name, Icon]) => (
               <button
-                onClick={() => handleTabClick("activity")}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-                  activeTab === "activity"
-                    ? "bg-accent text-primary font-semibold"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                }`}
+                key={id}
+                aria-current={id === activeTab ? "page" : undefined}
+                onClick={() => handleTabClick(id)}
+                className="flex items-center gap-3 w-full p-3 text-sm font-semibold"
               >
-                <History className="w-5 h-5 flex-shrink-0" />
-                <span className="font-medium">활동 내역</span>
+                <Icon size={18} />
+                {name}
               </button>
-            )}
+            ))}
           </div>
-
-          <div className="border-t border-border my-4"></div>
-
           {isLoggedIn ? (
             <button
               onClick={handleLogout}

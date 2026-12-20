@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { CloudSun, Plus, RefreshCw, Trophy } from 'lucide-react';
+import { useRef, useEffect, useState, type FormEvent } from 'react';
+import { Medal, CloudSun, Plus, RefreshCw, Trophy } from 'lucide-react';
 import { isAxiosError } from 'axios';
 import { weather, type Board, type Forecast, type Score } from '@/app/services/weatherService';
 
@@ -10,8 +10,7 @@ const panel = 'rounded-2xl border border-border bg-card p-4 sm:p-6';
 const label = 'grid gap-1.5 text-sm font-medium';
 const percent = (n: number | null, unit = '%') =>
   n == null ? '—' : (n > 0 ? '+' : '') + n.toFixed(2) + unit;
-const rate = (n: number, total: number) =>
-  total ? Number(((100 * n) / total).toFixed(1)) + '%' : '—';
+const rate = (n: number, total: number) => (total ? Number(((100 * n) / total).toFixed(1)) + '%' : '—');
 const benchmarks: Record<string, string> = {
   '^IXIC': '나스닥 종합',
   '^KS11': '코스피',
@@ -23,15 +22,276 @@ const message = (err: unknown) =>
     ? String(err.response.data.message)
     : '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 
-function Ranking({
-  board,
-  day,
-  select,
-}: {
-  board: Board;
-  day: string;
-  select: (id: number) => void;
-}) {
+function playerStats(rows: Forecast[]) {
+  const done = rows
+    .filter((r) => r.hit != null)
+    .sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '') || b.id - a.id);
+  const firstLoss = done.findIndex((r) => !r.hit);
+  const wins = firstLoss < 0 ? done.length : firstLoss;
+  const title =
+    wins >= 10
+      ? '전설의 예보관'
+      : wins >= 5
+        ? '태풍의 눈'
+        : wins >= 3
+          ? '상승기류 포착자'
+          : wins === 2
+            ? '반등 탐지기'
+            : !done.length
+              ? '새싹 예보관'
+              : done.filter((r) => r.direction === 'DOWN').length > done.length / 2
+                ? '역풍 서퍼'
+                : '구름 탐험가';
+  return { done, wins, title };
+}
+function Player({ rows, select }: { rows: Forecast[]; select?: (n: number) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { done, wins, title } = playerStats(rows);
+  if (!rows.length) return null;
+  const { name, player, proxy } = rows[0];
+  return (
+    <>
+      <button className="wx-person" onClick={() => dialog.current?.showModal()}>
+        <span>{name.slice(0, 1)}</span>
+        <b>
+          {name}
+          {proxy ? ' · 대리' : ''}
+          <small>{title}</small>
+        </b>
+        {wins >= 3 && <Medal size={20} color="#eb8515" />}
+      </button>
+      <dialog ref={dialog} className="wx-dialog">
+        <button className="float-right" aria-label="닫기" onClick={() => dialog.current?.close()}>
+          ✕
+        </button>
+        <h3>
+          {name} · {title}
+        </h3>
+        <p className="my-4">
+          판정 {done.length}건 · 현재 {wins}연승
+        </p>
+        <div className="flex gap-2">
+          {[3, 5, 10].map((n, i) => (
+            <div
+              key={n}
+              className={
+                'flex-1 p-3 text-center rounded-lg ' +
+                (wins >= n ? 'bg-amber-50 text-amber-800' : 'bg-muted text-muted-foreground')
+              }
+            >
+              <Medal className="mx-auto mb-2" />
+              {['상승기류', '태풍의 눈', '전설의 예보관'][i]}
+              <small className="block">
+                {n}연승 · {wins >= n ? '달성' : '도전 중'}
+              </small>
+            </div>
+          ))}
+        </div>
+        {select && (
+          <button
+            className="text-primary mt-5"
+            onClick={() => {
+              select(player);
+              dialog.current?.close();
+            }}
+          >
+            예측 기록 보기 →
+          </button>
+        )}
+      </dialog>
+    </>
+  );
+}
+function Daily({ rows, busy, run }: { rows: Forecast[]; busy: boolean; run: Run }) {
+  const marketDay = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' });
+  const candidates = [
+    ['NVDA', '엔비디아'],
+    ['AAPL', '애플'],
+    ['MSFT', '마이크로소프트'],
+    ['TSLA', '테슬라'],
+    ['GOOGL', '알파벳'],
+  ];
+  const [ticker, name] = candidates[Math.floor(Date.parse(marketDay) / 86400000) % candidates.length];
+  const day = new Date(marketDay);
+  const next = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 2, 0));
+  next.setUTCDate(Math.min(next.getUTCDate(), day.getUTCDate()));
+  const target = next.toISOString().slice(0, 10);
+  const votes = rows.filter(
+    (r) => r.ticker === ticker && r.startDay === marketDay && r.targetDay === target,
+  );
+  const mine = rows.find((r) => r.mine && r.ticker === ticker && r.hit == null);
+  const up = votes.length
+    ? Math.round((votes.filter((r) => r.direction === 'UP').length * 100) / votes.length)
+    : 0;
+  const [saved, setSaved] = useState('');
+  async function vote(direction: string) {
+    if (
+      await run(
+        () =>
+          weather.create({ ticker, direction, targetDay: target, evidence: '오늘의 예측', guest: '' }),
+        '오늘의 예측을 등록했습니다.',
+      )
+    )
+      setSaved(ticker);
+  }
+  return (
+    <section className="wx-sky">
+      <small>● 오늘의 예측 · {marketDay} 미국 기준</small>
+      <h2>
+        {name}, 한 달 뒤<br />
+        나스닥보다 강할까요?
+      </h2>
+      <p>
+        {ticker} / 나스닥 종합 · {target} 판정 예정
+      </p>
+      <div className="wx-votes">
+        {mine || saved === ticker ? (
+          <p>
+            ✓{' '}
+            {mine
+              ? mine.targetDay + '까지 ' + (mine.direction === 'UP' ? '상승' : '하락') + ' 예측 중'
+              : '등록 완료'}
+          </p>
+        ) : (
+          <div className="flex gap-2">
+            {['UP', 'DOWN'].map((d) => (
+              <button key={d} disabled={busy} onClick={() => vote(d)}>
+                {d === 'UP' ? '↗ 지수 이상' : '↘ 지수 이하'}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="h-2 my-3 rounded-full overflow-hidden bg-accent/30">
+          <div className="h-full bg-amber-300" style={{ width: up + '%' }} />
+        </div>
+        {votes.length ? (
+          <div className="flex justify-between">
+            <b>상승 {up}%</b>
+            {votes.length}명 참여<b>하락 {100 - up}%</b>
+          </div>
+        ) : (
+          <p>첫 예측을 남겨 보세요.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+function Misses({ rows }: { rows: Forecast[] }) {
+  const [index, setIndex] = useState(0);
+  const misses = rows
+    .filter((r) => r.hit === false && r.excess != null)
+    .sort((a, b) => Math.abs(b.excess!) - Math.abs(a.excess!))
+    .slice(0, 3);
+  const i = index % misses.length,
+    r = misses[i];
+  return (
+    <section className="desk-panel wx-miss">
+      <div className="flex items-center justify-between">
+        <h3>ϟ 역대급 빗나간 예측</h3>
+        {r && (
+          <div className="desk-tabs">
+            <small>
+              전체 기간 · {i + 1} / {misses.length}
+            </small>
+            <button
+              aria-label="이전 예측"
+              onClick={() => setIndex((i + misses.length - 1) % misses.length)}
+            >
+              ‹
+            </button>
+            <button aria-label="다음 예측" onClick={() => setIndex(i + 1)}>
+              ›
+            </button>
+          </div>
+        )}
+      </div>
+      {r ? (
+        <div className="flex flex-wrap justify-between items-center gap-3 mt-3">
+          <Player rows={rows.filter((x) => x.player === r.player)} />
+          <div>
+            <small>{r.finishedAt?.slice(0, 10)} 판정</small>
+            <b>
+              {r.ticker} · {r.direction === 'UP' ? '↗ 상승' : '↘ 하락'}
+            </b>
+          </div>
+          <div>
+            <small>종목 수익률</small>
+            <b>{percent(r.stockReturn)}</b>
+          </div>
+          <div>
+            <small>{benchmarks[r.benchmark]}</small>
+            <b>{percent(r.indexReturn)}</b>
+          </div>
+          <div>
+            <small>지수 대비 실제 성과</small>
+            <strong>{percent(r.excess, '%p')}</strong>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-3 text-sm">아직 빗나간 예측이 없어요.</p>
+      )}
+    </section>
+  );
+}
+function MyRecord({ board }: { board: Board }) {
+  const rows = board.forecasts.filter((r) => r.mine);
+  const { wins, done } = playerStats(rows);
+  const rank = board.scores.findIndex((s) => s.player === rows[0]?.player);
+  const score = board.scores[rank];
+  const next = [3, 5, 10].find((n) => n > wins);
+  return (
+    <section className="desk-panel">
+      <div className="flex justify-between">
+        <h3>나의 예측 성적</h3>
+        <b className="text-primary text-sm">{score ? '선택 기간 ' + (rank + 1) + '위' : '순위 대기'}</b>
+      </div>
+      <div className="wx-stats">
+        <div>
+          <small>기간 승률</small>
+          <b>{score ? rate(score.hits, score.total) : '—'}</b>
+        </div>
+        <div>
+          <small>연속 적중</small>
+          <b className="text-amber-700">{wins}연승</b>
+        </div>
+        <div>
+          <small>판정 대기</small>
+          <b>{rows.length - done.length}건</b>
+        </div>
+      </div>
+      <div className="flex gap-1 mb-2">
+        {done
+          .slice(0, 8)
+          .reverse()
+          .map((r) => (
+            <span
+              key={r.id}
+              title={r.ticker}
+              className={
+                'flex-1 text-center rounded py-1 ' +
+                (r.hit ? 'bg-success/10 text-success' : 'bg-slate-100 text-slate-600')
+              }
+            >
+              {r.hit ? '✓' : '×'}
+            </span>
+          ))}
+      </div>
+      <small>
+        최근 판정순 →{' '}
+        {next ? next + '연승 배지까지 ' + (next - wins) + '회 남았어요.' : '최고 배지 달성!'}
+      </small>
+      <div className="bg-amber-50 rounded-lg p-3 mt-3">
+        {rows.length ? (
+          <Player rows={rows} />
+        ) : (
+          <p className="text-sm">첫 예측을 등록하고 나만의 칭호를 받아보세요.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Ranking({ board, day, select }: { board: Board; day: string; select: (id: number) => void }) {
   const award = (title: string, s: Score | null) =>
     s && (
       <button className="text-left hover:underline" onClick={() => select(s.player)}>
@@ -45,15 +305,7 @@ function Ranking({
           <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
             <thead className="text-muted-foreground">
               <tr>
-                {[
-                  '플레이어',
-                  '적중 / 판정',
-                  '승률',
-                  '반대 승률',
-                  '평균 초과',
-                  '현재',
-                  '최장 연승 / 연패',
-                ].map((t) => (
+                {['플레이어', '적중 / 판정', '승률', '현재'].map((t) => (
                   <th key={t} className="px-3 py-3 first:text-left">
                     {t}
                   </th>
@@ -64,26 +316,32 @@ function Ranking({
               {board.scores.map((s, i) => (
                 <tr className="border-t border-border [&>td]:px-3 [&>td]:py-3" key={s.player}>
                   <td className="text-left">
-                    <button
-                      className="font-medium hover:underline"
-                      onClick={() => select(s.player)}
-                    >
-                      {i + 1}. {s.name}
-                      {s.proxy && ' · 대리'}
-                    </button>
+                    <div className="flex gap-2 items-center">
+                      {i + 1}.{' '}
+                      <Player
+                        rows={board.forecasts.filter((r) => r.player === s.player)}
+                        select={select}
+                      />
+                    </div>
                   </td>
                   <td>
                     {s.hits} / {s.total}
                   </td>
                   <td className="font-semibold text-primary">{rate(s.hits, s.total)}</td>
-                  <td>{rate(s.reverseHits, s.total)}</td>
-                  <td>{percent(s.average, '%p')}</td>
-                  <td>
+                  <td
+                    title={
+                      '반대 승률 ' +
+                      rate(s.reverseHits, s.total) +
+                      ' · 평균 초과 ' +
+                      percent(s.average, '%p') +
+                      ' · 최장 연승/연패 ' +
+                      s.longestWin +
+                      '/' +
+                      s.longestLoss
+                    }
+                  >
                     {Math.abs(s.streak)}
                     {s.streak > 0 ? '연승' : '연패'}
-                  </td>
-                  <td>
-                    {s.longestWin} / {s.longestLoss}
                   </td>
                 </tr>
               ))}
@@ -118,17 +376,7 @@ function Ranking({
 
 type Run = (action: () => Promise<unknown>, success: string) => Promise<boolean>;
 
-function Entry({
-  row,
-  admin,
-  busy,
-  run,
-}: {
-  row: Forecast;
-  admin: boolean;
-  busy: boolean;
-  run: Run;
-}) {
+function Entry({ row, admin, busy, run }: { row: Forecast; admin: boolean; busy: boolean; run: Run }) {
   const [reason, setReason] = useState('');
   const [stopping, setStopping] = useState(false);
   const index = benchmarks[row.benchmark];
@@ -164,21 +412,13 @@ function Entry({
           {row.hit == null ? '최근 시세' : '판정 시세'} {row.quoteDay} · 종목 {row.price ?? '—'} /{' '}
           {index} {row.indexValue ?? '—'}
         </p>
-        {row.finishedAt && (
-          <p>판정 완료 {row.finishedAt.slice(0, 19).replace('T', ' ')} (한국 시간)</p>
-        )}
+        {row.finishedAt && <p>판정 완료 {row.finishedAt.slice(0, 19).replace('T', ' ')} (한국 시간)</p>}
         {row.evidence && (
           <p className="whitespace-pre-wrap break-all">
             예측 근거 ·{' '}
             {row.evidence.split(/(https?:\/\/[^\s]+)/g).map((part, i) =>
               /^https?:\/\//.test(part) ? (
-                <a
-                  key={i}
-                  href={part}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline"
-                >
+                <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="underline">
                   {part}
                 </a>
               ) : (
@@ -247,7 +487,8 @@ export function WeatherDashboard({ admin }: { admin: boolean }) {
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
-  const [activeOnly, setActiveOnly] = useState(false);
+  const [filter, setFilter] = useState('전체');
+  const [limit, setLimit] = useState(4);
   useEffect(() => {
     const controller = new AbortController();
     const refresh = async () => {
@@ -279,6 +520,8 @@ export function WeatherDashboard({ admin }: { admin: boolean }) {
       setNotice(success);
       setVersion((v) => v + 1);
       setPlayer('');
+      setFilter('전체');
+      setLimit(4);
       return true;
     } catch (error) {
       setNotice(message(error));
@@ -307,14 +550,15 @@ export function WeatherDashboard({ admin }: { admin: boolean }) {
       setCreating(false);
   }
 
-  const players = new Map(
-    board?.forecasts.map((f) => [f.player, f.name + (f.proxy ? ' · 대리' : '')]),
-  );
+  const players = new Map(board?.forecasts.map((f) => [f.player, f.name + (f.proxy ? ' · 대리' : '')]));
   const rows = board?.forecasts.filter(
-    (f) => (!player || String(f.player) === player) && (!activeOnly || f.hit == null),
+    (f) =>
+      (!player || String(f.player) === player) &&
+      (filter === '전체' ||
+        (filter === '내 예측' ? f.mine : filter === '진행 중' ? f.hit == null : f.hit != null)),
   );
   return (
-    <div className="mx-auto grid max-w-5xl gap-5">
+    <div className="weather-layout grid gap-4">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="flex items-center gap-2 text-2xl font-bold">
@@ -388,93 +632,130 @@ export function WeatherDashboard({ admin }: { admin: boolean }) {
             />
           </label>
           <p className="text-xs leading-5 text-muted-foreground">
-            예측일은 거래소 현지 날짜입니다. 휴장일은 다음 거래일 종가를 사용합니다. 같은 수익률이면
-            양쪽 모두 적중합니다. 등록 후 종목·방향·예측일은 변경할 수 없습니다.
+            예측일은 거래소 현지 날짜입니다. 휴장일은 다음 거래일 종가를 사용합니다. 같은 수익률이면 양쪽
+            모두 적중합니다. 등록 후 종목·방향·예측일은 변경할 수 없습니다.
           </p>
           <button className={primary + ' justify-self-end'} disabled={busy}>
             예측 저장
           </button>
         </form>
       )}
-      <section className={panel}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold">플레이어 성적</h3>
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <input
-              aria-label="판정 기준일"
-              type="date"
-              value={day}
-              className="rounded-lg border border-border bg-background p-2"
-              onChange={(e) => {
-                if (e.target.value) setDay(e.target.value);
-              }}
-            />
-            {[false, true].map((w) => (
-              <button
-                key={String(w)}
-                aria-pressed={week === w}
-                className={week === w ? primary : 'px-3 py-2'}
-                onClick={() => setWeek(w)}
-              >
-                {w ? '주별' : '일별'}
-              </button>
-            ))}
-            <button aria-label="새로고침" onClick={() => setVersion((v) => v + 1)}>
-              <RefreshCw size={16} />
-            </button>
-          </div>
-        </div>
-        {board ? (
-          <Ranking
-            board={board}
-            day={day}
-            select={(id) => {
-              setPlayer(String(id));
-              setActiveOnly(false);
-            }}
-          />
-        ) : (
-          !failure && <p>불러오는 중…</p>
-        )}
-      </section>
-      <section className={panel}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold">전체 예측 기록 · {rows?.length ?? 0}</h3>
-          <div className="flex items-center gap-3 text-sm">
-            <label className="flex shrink-0 items-center gap-1">
-              <input
-                type="checkbox"
-                checked={activeOnly}
-                onChange={(e) => setActiveOnly(e.target.checked)}
-              />
-              진행 중만
-            </label>
-            <select
-              aria-label="플레이어 선택"
-              className={field + ' max-w-48'}
-              value={player}
-              onChange={(e) => setPlayer(e.target.value)}
-            >
-              <option value="">모든 플레이어</option>
-              {[...players].map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
+      <div className="weather-grid">
+        <div className="grid content-start gap-4 min-w-0">
+          {board && (
+            <>
+              <Daily rows={board.forecasts} run={run} busy={busy} />
+              <Misses rows={board.forecasts} />
+            </>
+          )}
+          <section className={panel}>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-lg font-semibold">예측 게시판 · {rows?.length ?? 0}</h3>
+              <div className="flex items-center flex-wrap gap-3 text-sm">
+                <div className="desk-tabs">
+                  {['전체', '내 예측', '진행 중', '판정 완료'].map((x) => (
+                    <button
+                      key={x}
+                      aria-pressed={filter === x}
+                      onClick={() => {
+                        setPlayer('');
+                        setFilter(x);
+                        setLimit(4);
+                      }}
+                    >
+                      {x}
+                    </button>
+                  ))}
+                </div>
+                <select
+                  aria-label="플레이어 선택"
+                  className={field + ' max-w-48'}
+                  value={player}
+                  onChange={(e) => setPlayer(e.target.value)}
+                >
+                  <option value="">모든 플레이어</option>
+                  {[...players].map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="wx-feed">
+              {rows?.slice(0, limit).map((row) => (
+                <div key={row.id} className="wx-card">
+                  <div className="flex justify-between items-center">
+                    <Player rows={board!.forecasts.filter((f) => f.player === row.player)} />
+                    <small>{row.hit == null ? '진행 중' : row.hit ? '적중' : '실패'}</small>
+                  </div>
+                  <Entry row={row} admin={admin} busy={busy} run={run} />
+                </div>
               ))}
-            </select>
-          </div>
+            </div>
+            {rows && rows.length > 4 && (
+              <button
+                className="w-full text-primary text-sm py-3"
+                onClick={() => setLimit(limit >= rows.length ? 4 : limit + 8)}
+              >
+                {limit >= rows.length ? '접기 ↑' : '예측 더 보기 ↓'}
+              </button>
+            )}
+            {rows?.length === 0 && (
+              <p className="py-5 text-center text-muted-foreground">표시할 예측이 없습니다.</p>
+            )}
+            <p className="mt-3 text-xs text-muted-foreground">
+              Yahoo Finance 제공 · 시세는 지연될 수 있습니다. 초과수익률은 종목 수익률에서 지수 수익률을
+              뺀 값입니다.
+            </p>
+          </section>
         </div>
-        {rows?.map((row) => (
-          <Entry key={row.id} row={row} admin={admin} busy={busy} run={run} />
-        ))}
-        {rows?.length === 0 && (
-          <p className="py-5 text-center text-muted-foreground">표시할 예측이 없습니다.</p>
-        )}
-        <p className="mt-3 text-xs text-muted-foreground">
-          Yahoo Finance 제공 · 시세는 지연될 수 있습니다. 초과수익률은 종목 수익률에서 지수 수익률을
-          뺀 값입니다.
-        </p>
-      </section>
+        <div className="grid gap-4 content-start min-w-0">
+          {board && <MyRecord board={board} />}
+          <section className={panel}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-lg font-semibold">플레이어 성적</h3>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <input
+                  aria-label="판정 기준일"
+                  type="date"
+                  value={day}
+                  className="rounded-lg border border-border bg-background p-2"
+                  onChange={(e) => {
+                    if (e.target.value) setDay(e.target.value);
+                  }}
+                />
+                {[false, true].map((w) => (
+                  <button
+                    key={String(w)}
+                    aria-pressed={week === w}
+                    className={week === w ? primary : 'px-3 py-2'}
+                    onClick={() => setWeek(w)}
+                  >
+                    {w ? '주별' : '일별'}
+                  </button>
+                ))}
+                <button aria-label="새로고침" onClick={() => setVersion((v) => v + 1)}>
+                  <RefreshCw size={16} />
+                </button>
+              </div>
+            </div>
+            {board ? (
+              <Ranking
+                board={board}
+                day={day}
+                select={(id) => {
+                  setPlayer(String(id));
+                  setFilter('전체');
+                  setLimit(4);
+                }}
+              />
+            ) : (
+              !failure && <p>불러오는 중…</p>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

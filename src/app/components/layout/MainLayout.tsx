@@ -15,7 +15,7 @@ import type {
 } from "@/app/types";
 import { InvestmentSurvey } from "@/app/components/survey/InvestmentSurvey";
 import { StockRecommendations } from "@/app/components/market/StockRecommendations";
-import { InsightsDashboard } from "@/app/components/market/InsightsDashboard";
+import "../../../styles/desk.css";
 import { InvestorTypeDashboard } from "@/app/components/market/InvestorTypeDashboard";
 import { WeatherDashboard } from "@/app/components/market/weather/WeatherDashboard";
 import { ActivityLog } from "@/app/components/activity/ActivityLog";
@@ -42,7 +42,8 @@ export function MainLayout() {
     string,
     string
   > | null>(null);
-  const activeTab = searchParams.get("tab") ?? DEFAULT_TAB;
+  const requested = searchParams.get("tab");
+  const activeTab = requested === "insights" ? "assistant" : requested ?? DEFAULT_TAB;
   const setActiveTab = useCallback(
     (tab: string) => {
       if (tab !== activeTab) logMenuMove(tab, activeTab);
@@ -193,7 +194,7 @@ export function MainLayout() {
           <header className="lg:hidden bg-card border-b border-border text-foreground p-4 shadow-paper sticky top-0 z-50">
             <div className="flex items-center justify-between">
               <div>
-                <h1 className="text-xl font-bold">🧭 주식 나침반</h1>
+                <h1 className="text-xl font-bold">주식 나침반</h1>
                 <p className="text-xs text-muted-foreground mt-1">
                   S&amp;P 500 종목 기반 포트폴리오 관리
                 </p>
@@ -284,10 +285,6 @@ export function MainLayout() {
                     </p>
                   </div>
                 )}
-              </TabsContent>
-
-              <TabsContent value="insights" className="mt-0">
-                <InsightsDashboard />
               </TabsContent>
 
               <TabsContent value="competition" className="mt-0">

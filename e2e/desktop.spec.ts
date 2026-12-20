@@ -1,0 +1,94 @@
+import { test, expect } from '@playwright/test';
+test('포트폴리오, 요청 기반 분석 탭과 예측 배지', async ({ page }) => {
+  const payload = btoa(JSON.stringify({ sub: 'demo', exp: 4102444800 }));
+  await page
+    .context()
+    .addCookies([
+      { name: 'accessToken', value: 'test.' + payload + '.test', url: 'http://127.0.0.1:4173' },
+    ]);
+  const portfolios = [{ portfolioId: 1, portfolioNm: '내 포트폴리오' }];
+  const positions = ['AAPL', 'NVDA', 'MSFT', 'XOM', 'JNJ', 'GOOGL', 'AMD'].map((stockCd, i) => ({
+    stockCd,
+    holdQty: 10,
+    buyPrice: 80,
+    buyAmount: 800,
+    currency: 'USD',
+    closePrice: 100 + i,
+    sectorKo: ['기술주', '통신', '헬스케어'][i % 3],
+  }));
+  const transactions = positions.map((p, i) => ({
+    ...p,
+    transId: i,
+    transDt: '2025-01-01',
+    transType: 'BUY',
+    qty: 10,
+    price: 80,
+    amount: 800,
+  }));
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    if (!['xhr', 'fetch', 'eventsource'].includes(req.resourceType())) return route.continue();
+    const path = new URL(req.url()).pathname;
+    let data: unknown = null;
+    if (path.endsWith('/users/me')) data = { nickname: '테스트' };
+    if (path.endsWith('/portfolios')) data = portfolios;
+    if (path.endsWith('/dashboard') || path.endsWith('/detail'))
+      data = { portfolios, positions, transactions, activePortfolioId: 1 };
+    if (path.endsWith('/history/batch'))
+      data = positions.flatMap((p) =>
+        Array.from({ length: 20 }, (_, i) => ({
+          stockCd: p.stockCd,
+          date: new Date(Date.now() - (20 - i) * 86400000).toISOString().slice(0, 10),
+          close: 100 + i + Math.sin(i) * 4,
+        })),
+      );
+    if (path.includes('/dividends/')) data = { AAPL: [{ dividend: 1, exDate: '2026-02-01' }] };
+    if (path.endsWith('/weather'))
+      data = {
+        scores: [{ name: '나', player: 1, hits: 3, total: 4, streak: 3, average: 2 }],
+        forecasts: [1, 2, 3, 4].map((i) => ({
+          id: i,
+          name: '나',
+          player: 1,
+          mine: true,
+          ticker: 'AAPL',
+          direction: 'UP',
+          benchmark: '^IXIC',
+          hit: i !== 1,
+          finishedAt: '2026-11-0' + i,
+          excess: i === 1 ? -10 : 2,
+          stockReturn: 2,
+          indexReturn: 0,
+        })),
+        best: null,
+        worst: null,
+      };
+    await route.fulfill({ json: { success: true, data } });
+  });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/?tab=portfolio');
+  await expect(page.locator('.holdings tbody').first().locator('tr')).toHaveCount(7);
+  await page.locator('.holdings tbody tr').first().click();
+  await expect(page.locator('.tx h3')).toContainText('AMD');
+  await page.locator('nav').getByText('AI 어시스턴트').click();
+  await expect(page.locator('.ai-solo')).toBeVisible();
+  for (const text of ['배당 분석해줘', '리밸런싱 제안해줘', '배당 분석해줘']) {
+    await page.locator('textarea').fill(text);
+    await page.locator('textarea').press('Enter');
+  }
+  await expect(page.getByText('연간 예상 배당금')).toBeVisible();
+  await page.getByLabel('배당 분석 닫기').click();
+  await page.getByLabel('리밸런싱 제안 닫기').click();
+  await expect(page.locator('.ai-solo')).toBeVisible();
+  await page.getByLabel('분석 대상').selectOption('NVDA');
+  await page.getByRole('button', { name: '손익 분석', exact: true }).click();
+  await expect(page.getByLabel('NVDA · 손익 분석 닫기')).toBeVisible();
+  await expect(page.getByText(/평가 손익.*수익률/)).toBeVisible();
+  await page.locator('nav').getByText('주식 일기예보').click();
+  await expect(page.locator('.wx-miss')).toContainText('-10.00%p');
+  await page.locator('.wx-person').first().click();
+  await expect(page.locator('dialog[open]')).toContainText('3연승 · 달성');
+  expect(errors).toEqual([]);
+});

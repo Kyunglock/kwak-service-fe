@@ -1,0 +1,341 @@
+.desk-menu {
+  background: #102341;
+  color: white;
+  border: 0;
+}
+.desk-menu button {
+  color: #cbd9ed;
+  border-radius: 5px;
+}
+.desk-menu button:hover {
+  background: #1c395f;
+  color: white;
+}
+.desk-menu button[aria-current] {
+  background: #255ee5;
+  color: white;
+}
+.desk-menu nav > button {
+  font-size: 14px;
+}
+.desk-panel {
+  background: white;
+  border: 1px solid var(--border);
+  padding: 18px;
+  border-radius: 7px;
+  min-width: 0;
+}
+.desk-panel h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.desk-panel small {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.desk-tabs {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.desk-tabs button {
+  padding: 6px 10px;
+  font-size: 13px;
+  border-radius: 4px;
+}
+.desk-tabs button:hover,
+.desk-tabs button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--primary);
+}
+
+.holdings {
+  display: grid;
+  grid-template-columns: minmax(0, 1.94fr) minmax(0, 1fr);
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.totals {
+  display: grid;
+  grid-column: 1/-1;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+.totals > div + div {
+  border-left: 1px solid var(--border);
+  padding-left: 18px;
+}
+.totals b {
+  display: block;
+  font-size: clamp(15px, 1.25vw, 24px);
+}
+.holdings table {
+  width: 100%;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 13px;
+}
+.holdings :is(td, th) {
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.holdings th {
+  font-size: 12px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.holdings :is(td, th):first-child {
+  text-align: left;
+}
+.holdings tbody tr:hover {
+  cursor: pointer;
+  background: var(--accent);
+}
+.holdings td svg {
+  margin-left: auto;
+}
+.holdings .tx {
+  max-height: 520px;
+  overflow: auto;
+}
+.tx td {
+  font-size: 12px;
+  padding: 7px 4px;
+}
+@media (max-width: 1350px) {
+  .holdings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .totals {
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  }
+}
+
+.ai-solo {
+  background: white;
+  margin: -24px;
+  padding: 24px;
+}
+.ai-solo > .desk-panel {
+  max-width: 830px;
+  margin: auto;
+  border: none;
+}
+.ai-split {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.ai-split textarea,
+.ai-solo textarea {
+  min-height: 95px;
+}
+@media (max-width: 1023px) {
+  .ai-solo {
+    margin: -16px;
+    padding: 16px;
+  }
+  .ai-split {
+    grid-template-columns: 1fr;
+  }
+  .ai-split > .desk-panel:first-child {
+    height: 55dvh;
+  }
+}
+
+.weather-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.wx-sky {
+  background:
+    linear-gradient(90deg, #123471 0%, #1b54bf 43%, transparent 64%),
+    url(/weather-hills.svg) right center/57% 100% no-repeat,
+    linear-gradient(110deg, #1b54bf, #599ff7);
+  padding: 26px 30px;
+  color: white;
+  border-radius: 14px;
+  font-size: 14px;
+}
+.wx-sky small {
+  color: white;
+  font-weight: 600;
+}
+.wx-sky h2 {
+  font-size: 28px;
+  font-weight: 750;
+  line-height: 1.4;
+  margin: 14px 0 7px;
+}
+.wx-votes {
+  max-width: 52%;
+  margin-top: 22px;
+}
+.wx-votes button {
+  background: white;
+  color: #17428b;
+  flex: 1;
+  min-height: 46px;
+  border-radius: 7px;
+  font-weight: 700;
+}
+.wx-votes button:first-child {
+  background: #ffdf8d;
+  color: #822f17;
+}
+.wx-votes button:hover {
+  transform: translateY(-2px);
+}
+.wx-miss {
+  background: linear-gradient(110deg, #f5f1ff, #fff);
+  border-color: #ded7f8;
+}
+.wx-miss h3,
+.wx-miss strong {
+  color: #6040ae;
+}
+.wx-miss strong {
+  font-size: 21px;
+}
+.wx-miss small,
+.wx-person small,
+.wx-stats b {
+  display: block;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.wx-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.wx-person > span {
+  display: grid;
+  place-items: center;
+  background: #e3ebff;
+  color: #2853cf;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.wx-person:hover {
+  color: var(--primary);
+}
+.wx-dialog {
+  margin: auto;
+  padding: 24px;
+  max-width: min(94vw, 480px);
+  border-radius: 12px;
+  color: var(--foreground);
+}
+.wx-dialog::backdrop {
+  background: #13284e88;
+}
+.wx-stats {
+  display: flex;
+  gap: 12px;
+  margin: 18px 0;
+}
+.wx-stats > div {
+  flex: 1;
+}
+.wx-stats b {
+  font-size: 24px;
+  font-weight: 700;
+  color: inherit;
+}
+.wx-feed {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.wx-card {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 15px;
+  background: linear-gradient(120deg, white, #f6f9ff);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.wx-card details {
+  margin-top: 12px;
+  padding: 12px 0 0;
+}
+.weather-grid section {
+  min-width: 0;
+}
+@media (max-width: 1250px) {
+  .weather-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 740px) {
+  .wx-feed {
+    grid-template-columns: 1fr;
+  }
+  .wx-sky {
+    padding: 18px;
+    background-size:
+      100% 100%,
+      60% 64%,
+      100%;
+    background-position:
+      center,
+      right top,
+      center;
+  }
+  .wx-votes {
+    max-width: 100%;
+  }
+  .wx-sky h2 {
+    font-size: 21px;
+  }
+  .wx-sky p {
+    background: #133b81a6;
+    padding: 4px;
+  }
+  .wx-miss {
+    font-size: 13px;
+  }
+}
+
+.stock-mark {
+  display: inline-grid;
+  place-items: center;
+  background: #1d458e;
+  color: white;
+  border-radius: 6px;
+  width: 25px;
+  height: 25px;
+  margin-right: 5px;
+}
+.holdings tr:nth-child(3n + 2) .stock-mark {
+  background: #136f70;
+}
+.holdings tr:nth-child(3n + 3) .stock-mark {
+  background: #6543ac;
+}
+.desk-weight {
+  display: inline-block;
+  width: 46px;
+  background: var(--border);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.desk-weight i {
+  display: block;
+  height: 4px;
+  background: var(--primary);
+}
+@media (max-width: 1600px) {
+  .desk-weight {
+    display: none;
+  }
+}

@@ -109,14 +109,19 @@ export function AnalysisPanel({ title, id }: { title: string; id: number }) {
         <>
           <strong className="text-3xl text-primary">{fmt(annual)}</strong>
           {annual > 0 ? (
-            <div className="flex gap-2 items-end h-60">
+            <div className="flex gap-1 sm:gap-2 items-end h-60">
               {monthly.map((v, i) => (
-                <div key={i} className="text-center flex-1 text-xs" title={fmt(v)}>
+                <div
+                  key={i}
+                  className="text-center flex-1 min-w-0 text-xs whitespace-nowrap"
+                  title={fmt(v)}
+                >
                   <div
                     className="bg-primary rounded-t-sm mx-auto w-3/4 mb-2"
                     style={{ height: Math.max(2, (180 * v) / Math.max(...monthly)) }}
                   />
-                  {i + 1}월
+                  {i + 1}
+                  <span className="hidden sm:inline">월</span>
                 </div>
               ))}
             </div>

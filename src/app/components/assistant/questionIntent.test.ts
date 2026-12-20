@@ -43,6 +43,21 @@ describe("detectQuestionIntent", () => {
     expect(detectQuestionIntent("코카콜라 그제 소식")).toBe(true);
   });
 
+  it("STOCK_NEWS(최근 소식) 트리거 문구를 감지한다", () => {
+    expect(detectQuestionIntent("엔비디아 요즘 무슨 일 있어?")).toBe(true);
+    expect(detectQuestionIntent("애플 이번 주 뉴스 알려줘")).toBe(true);
+    expect(detectQuestionIntent("엔비디아 요즘 어때?")).toBe(true);
+    expect(detectQuestionIntent("테슬라 최근 분위기 어떤가")).toBe(true);
+    expect(detectQuestionIntent("애플 이번 주 어땠어")).toBe(true);
+    expect(detectQuestionIntent("마이크로소프트 지난주 흐름 알려줘")).toBe(true);
+  });
+
+  it("요즘·이번 주가 들어간 매매기록은 질문으로 보지 않는다", () => {
+    expect(detectQuestionIntent("요즘 애플 좀 샀어")).toBe(false);
+    expect(detectQuestionIntent("이번 주에 테슬라 3주 팔았어")).toBe(false);
+    expect(detectQuestionIntent("최근에 엔비디아 2주 매수했고 상황 보는 중")).toBe(false);
+  });
+
   it("수량과 매매 동사가 있으면 소식 트리거가 있어도 매매기록이다", () => {
     expect(detectQuestionIntent("뉴스 보고 애플 10주 샀어")).toBe(false);
     expect(detectQuestionIntent("무슨 일인지 몰라서 테슬라 3주 팔았어")).toBe(false);

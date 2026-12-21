@@ -1,5 +1,5 @@
 import { Button } from "@/app/components/ui/form/button";
-import { MessageSquare, LayoutDashboard, CloudSun, LogOut, LogIn, Shield, X } from "lucide-react";
+import { MessageSquare, LayoutDashboard, CloudSun, History, LogOut, LogIn, Shield, X } from "lucide-react";
 interface SideMenuProps {
   isOpen: boolean;
   onClose: () => void;
@@ -100,6 +100,7 @@ export function SideMenu({
                 ["portfolio", "포트폴리오", LayoutDashboard],
                 ["assistant", "AI 어시스턴트", MessageSquare],
                 ["weather", "주식 일기예보", CloudSun],
+                ...(isAdmin ? [["activity", "활동 내역", History] as const] : []),
               ] as const
             ).map(([id, name, Icon]) => (
               <button

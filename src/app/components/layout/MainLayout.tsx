@@ -191,7 +191,7 @@ export function MainLayout() {
         {/* 메인 콘텐츠 영역 */}
         <div className="flex-1 flex flex-col min-w-0">
           {/* 모바일 전용 헤더 */}
-          <header className="lg:hidden bg-card border-b border-border text-foreground p-4 shadow-paper sticky top-0 z-50">
+          <header data-assistant={activeTab === "assistant"} className="lg:hidden bg-card border-b border-border text-foreground p-4 shadow-paper sticky top-0 z-50">
             <div className="flex items-center justify-between">
               <div>
                 <h1 className="text-xl font-bold">주식 나침반</h1>
@@ -202,6 +202,7 @@ export function MainLayout() {
               <Button
                 variant="ghost"
                 size="sm"
+                aria-label="메뉴 열기"
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
                 className="text-foreground hover:bg-accent h-14 w-14 p-0"
               >

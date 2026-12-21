@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-test('포트폴리오, 요청 기반 분석 탭과 예측 배지', async ({ page }) => {
+async function mockDashboard(page: import('@playwright/test').Page) {
   const payload = btoa(JSON.stringify({ sub: 'demo', exp: 4102444800 }));
   await page
     .context()
@@ -67,6 +67,33 @@ test('포트폴리오, 요청 기반 분석 탭과 예측 배지', async ({ page
       };
     await route.fulfill({ json: { success: true, data } });
   });
+  return errors;
+}
+test('휴대폰에서 대화와 분석 결과를 전환하고 작성 중인 내용을 유지한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto('/?tab=assistant');
+  await expect(page.getByLabel('분석 대상')).toBeVisible();
+  await page.getByRole('button', { name: '배당 분석', exact: true }).click();
+  await expect(page.getByText('연간 예상 배당금')).toBeVisible();
+  await expect(page.locator('textarea')).toBeHidden();
+  await page.getByRole('button', { name: '대화', exact: true }).click();
+  const input = page.getByLabel('메시지 입력');
+  await expect(input).toBeInViewport();
+  await input.fill('작성 중');
+  await page.getByRole('button', { name: /분석 결과/ }).click();
+  await page.getByLabel('배당 분석 닫기').click();
+  await expect(input).toHaveValue('작성 중');
+  await page.setViewportSize({ width: 320, height: 480 });
+  await expect(input).toBeInViewport();
+  await input.fill('리밸런싱 제안해줘');
+  await page.getByLabel('보내기').click();
+  await expect(page.getByText('목표 비중 시뮬레이션')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect(errors).toEqual([]);
+});
+test('포트폴리오, 요청 기반 분석 탭과 예측 배지', async ({ page }) => {
+  const errors = await mockDashboard(page);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/?tab=portfolio');
   await expect(page.locator('.holdings tbody').first().locator('tr')).toHaveCount(7);

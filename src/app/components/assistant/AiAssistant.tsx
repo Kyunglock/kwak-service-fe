@@ -64,7 +64,22 @@ export function AiAssistant() {
   const [inputError, setInputError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const chatRef = useRef<HTMLDivElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const resultRef = useRef<HTMLElement>(null);
+  const [showResults, setShowResults] = useState(false);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const shell = shellRef.current;
+    if (!viewport || !shell) return;
+    const resize = () => {
+      if (viewport.scale !== 1) return;
+      shell.style.setProperty("--visible-height", viewport.height + "px");
+    };
+    resize();
+    viewport.addEventListener("resize", resize);
+    return () => viewport.removeEventListener("resize", resize);
+  }, []);
   // 미리보기용 objectURL 은 컴포넌트가 사라질 때 함께 해제한다
   const objectUrlsRef = useRef<string[]>([]);
 
@@ -87,8 +102,9 @@ export function AiAssistant() {
   }, []);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, pending]);
+    const chat = chatRef.current;
+    if (chat && chat.clientHeight) chat.scrollTop = chat.scrollHeight;
+  }, [messages, pending, showResults]);
 
   const push = useCallback((message: Message) => {
     setMessages((prev) => [...prev, message]);
@@ -140,9 +156,17 @@ export function AiAssistant() {
   const examples = scope ? ["보유 비중 확인", "손익 분석", "1주 매수 미리보기"] : EXAMPLES.slice(0, 3);
   const [panels, setPanels] = useState<string[]>([]);
   const [active, setActive] = useState("");
+  useEffect(() => {
+    const panel = resultRef.current;
+    if (!panel || !showResults) return;
+    panel.scrollTop = 0;
+    const current = panel.querySelector<HTMLElement>('[aria-pressed="true"]');
+    current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active, showResults]);
   const openPanel = (name: string) => {
     setPanels((prev) => (prev.includes(name) ? prev : [...prev, name]));
     setActive(name);
+    setShowResults(true);
   };
   const send = async (overrideText?: string) => {
     if (pending) return;
@@ -286,8 +310,11 @@ export function AiAssistant() {
     }
   };
 
+  const quickLabels = scope
+    ? ["보유 비중", "손익 분석", "매수 미리보기"]
+    : ["배당 분석", "투자 성향", "리밸런싱"];
   const picker = portfolios.length > 0 && (
-    <div className="desk-tabs justify-center">
+    <div className="desk-tabs ai-picker justify-center">
       <select
         aria-label="기록할 포트폴리오"
         className="border rounded p-2 text-sm"
@@ -299,6 +326,7 @@ export function AiAssistant() {
           setStocks([]);
           setPanels([]);
           setActive("");
+          setShowResults(false);
           setFollowUp(null);
           setMessages([]);
         }}
@@ -368,8 +396,9 @@ export function AiAssistant() {
         </div>
       )}
 
-      <div className="rounded-2xl border border-border bg-card focus-within:border-primary/40 transition-colors">
+      <div className="ai-composer rounded-2xl border border-border bg-card focus-within:border-primary/40 transition-colors">
         <textarea
+          aria-label="메시지 입력"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -378,7 +407,7 @@ export function AiAssistant() {
           disabled={pending}
           placeholder={
             (followUp && FOLLOW_UP_HINTS[followUp.awaiting]?.placeholder) ||
-            "무엇을 사고 파셨는지, 혹은 시황을 물어보세요. 증권사 화면을 캡처해 올려도 됩니다."
+            "매매 내역이나 질문을 입력하세요."
           }
           className="w-full bg-transparent px-4 pt-3 pb-1 text-sm text-foreground placeholder-faint-foreground resize-none focus:outline-none disabled:opacity-60"
         />
@@ -416,7 +445,21 @@ export function AiAssistant() {
   );
 
   return (
-    <div className={active ? "ai-split" : "ai-solo"}>
+    <div
+      ref={shellRef}
+      className={active ? "ai-split" : "ai-solo"}
+      data-view={active && showResults ? "result" : "chat"}
+    >
+      {active && (
+        <div className="ai-mobile-switch" role="group" aria-label="어시스턴트 화면">
+          <button aria-pressed={!showResults} onClick={() => setShowResults(false)}>
+            대화
+          </button>
+          <button aria-pressed={showResults} onClick={() => setShowResults(true)}>
+            분석 결과 <span>{panels.length}</span>
+          </button>
+        </div>
+      )}
       <div className="desk-panel flex flex-col min-w-0 h-[calc(100dvh-7rem)] lg:h-[calc(100dvh-3rem)]">
         {!isEmpty && <div className="mb-3">{picker}</div>}
         {portfolioLoaded && portfolios.length === 0 && (
@@ -428,13 +471,13 @@ export function AiAssistant() {
 
         {isEmpty ? (
           /* 빈 화면 — 입력창을 가운데 두고 예시를 보여준다 */
-          <div className="flex-1 flex flex-col justify-center min-h-0">
+          <div className="ai-welcome flex-1 flex flex-col justify-center min-h-0">
             <h2 className="text-center text-3xl font-bold mb-5">AI 어시스턴트</h2>
             <div className="mb-4">{picker}</div>
             {composer}
 
-            <div className="mt-4 flex flex-wrap gap-2 justify-center">
-              {examples.map((example) => (
+            <div className="ai-examples mt-4 flex flex-wrap gap-2 justify-center">
+              {examples.map((example, i) => (
                 <button
                   key={example}
                   type="button"
@@ -442,7 +485,8 @@ export function AiAssistant() {
                   disabled={pending}
                   className="px-3 py-1.5 rounded-full border border-border bg-card text-xs text-muted-foreground hover:text-foreground hover:border-border disabled:opacity-50 transition-colors"
                 >
-                  {example}
+                  <span className="lg:hidden">{quickLabels[i]}</span>
+                  <span className="hidden lg:inline">{example}</span>
                 </button>
               ))}
             </div>
@@ -450,7 +494,7 @@ export function AiAssistant() {
         ) : (
           <>
             {/* 대화 */}
-            <div className="flex-1 overflow-y-auto min-h-0 space-y-4 pr-1">
+            <div ref={chatRef} className="flex-1 overflow-y-auto min-h-0 space-y-4 pr-1">
               {messages.map((m) =>
                 m.role === "user" ? (
                   <div key={m.id} className="flex justify-end">
@@ -493,15 +537,14 @@ export function AiAssistant() {
                   읽는 중...
                 </p>
               )}
-
-              <div ref={bottomRef} />
             </div>
 
             {/* 입력창 */}
-            <div className="desk-tabs">
-              {examples.map((x) => (
+            <div className="desk-tabs ai-examples">
+              {examples.map((x, i) => (
                 <button key={x} disabled={pending || !!imageFile} onClick={() => send(x)}>
-                  {x}
+                  <span className="lg:hidden">{quickLabels[i]}</span>
+                  <span className="hidden lg:inline">{x}</span>
                 </button>
               ))}
             </div>
@@ -510,8 +553,8 @@ export function AiAssistant() {
         )}
       </div>
       {active && (
-        <section className="desk-panel overflow-auto lg:h-[calc(100dvh-3rem)]">
-          <div className="desk-tabs mb-5 border-b pb-2">
+        <section ref={resultRef} className="desk-panel overflow-auto lg:h-[calc(100dvh-3rem)]">
+          <div className="desk-tabs ai-results mb-5 border-b pb-2">
             {panels.map((name) => (
               <div className="flex items-center" key={name}>
                 <button aria-pressed={active === name} onClick={() => setActive(name)}>
@@ -522,6 +565,7 @@ export function AiAssistant() {
                   onClick={() => {
                     const rest = panels.filter((x) => x !== name);
                     setPanels(rest);
+                    if (!rest.length) setShowResults(false);
                     if (active === name) setActive(rest[rest.length - 1] ?? "");
                   }}
                 >

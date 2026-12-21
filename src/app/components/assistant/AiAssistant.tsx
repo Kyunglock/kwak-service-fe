@@ -11,7 +11,7 @@ import type {
 import { getPortfoliosByUser, getPortfolioDetail } from "@/app/services/portfolioService";
 import { captureTradeImage, captureTradeText } from "@/app/services/tradeCaptureService";
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
-import { SUPPORTED_QUESTIONS_GUIDE, looksLikeQuestion, routeInput } from "./questionIntent";
+import { SUPPORTED_QUESTIONS_GUIDE, isMarketBriefingQuestion, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 
 /** 서버 상한(4MB)과 맞춘다 — 올리기 전에 걸러 왕복을 줄인다. */
@@ -237,7 +237,9 @@ export function AiAssistant() {
     try {
       if (isQuestion) {
         const res = await askMarketQuestion(
-          scope && !carriedFollowUp && !text.includes(scope) ? scope + " " + text : text,
+          scope && !carriedFollowUp && !text.includes(scope) && !isMarketBriefingQuestion(text)
+            ? scope + " " + text
+            : text,
           carriedFollowUp,
         );
         setFollowUp(res.data.data.followUp ?? null);
@@ -587,7 +589,7 @@ function SourceList({ sources }: { sources: MarketQuestionSource[] }) {
     <div className="rounded-xl border border-border bg-card px-3 py-2">
       <p className="text-xs font-medium text-faint-foreground mb-1">근거</p>
       <ul className="space-y-1">
-        {sources.map((s, i) => {
+        {sources.slice(0, 2).map((s, i) => {
           const meta = [s.kind === "FILING" ? "공시" : s.source, s.publishedAt].filter(Boolean).join(" · ");
           return (
             <li key={`${s.kind}-${i}`} className="text-xs leading-relaxed">

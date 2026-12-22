@@ -10,11 +10,23 @@
  * "UNKNOWN" 처리한다 — 오탐이 있어도 사용자에게 이상한 결과가 나가지 않는다.
  */
 
+export function isHoldingsNewsQuestion(text: string): boolean {
+  const q = text.replace(/\s/g, "");
+  return /(?:(?:내가?|제가?)?(?:가진|보유(?:한|중인)?|들고있는|갖고있는|가지고있는)|내|제)(?:종목|주식|포트폴리오)/.test(q)
+    && /있었던일|무슨일|뉴스|소식|이슈|브리핑|하루요약|24시간요약/.test(q)
+    && !/지난주|이번주|주간|한달|개월|일주일/.test(q);
+}
+
 // 종목을 선택한 상태에서도 시장 전체 질문에는 종목명을 붙이지 않는다.
 export function isMarketBriefingQuestion(text: string): boolean {
   return /^(?:(?:어제나오늘|어제|오늘)(?:밤)?)?(?:미장|미국(?:장|시장|증시|주식시장)|뉴욕증시)(?:은|는|이|가)?(?:오늘|어제)?(?:어때|어땠|어떻|어떤|어땟|요약|시황|브리핑|상황|분위기|흐름|마감|알려|정리|무슨일|뉴스)/.test(
     text.replace(/\s/g, ""),
   );
+}
+
+// 질문에서 직접 지목한 알파벳 주식은 선택된 분석 대상보다 우선한다.
+export function mentionsAlphabet(text: string): boolean {
+  return /구글|규글|알파벳|\b(?:google|googl?)\b/i.test(text);
 }
 
 const QUESTION_TRIGGERS: RegExp[] = [
@@ -50,7 +62,9 @@ export function looksLikeTrade(text: string): boolean {
 
 export function detectQuestionIntent(text: string): boolean {
   if (looksLikeTrade(text)) return false;
-  return isMarketBriefingQuestion(text) || QUESTION_TRIGGERS.some((re) => re.test(text));
+  if (/^(?:구글|규글|google|googl?)\s*[?？!]*$/i.test(text.trim())) return true;
+  if (mentionsAlphabet(text) && /(어때|어땠|어땟|어떤가)/.test(text)) return true;
+  return isHoldingsNewsQuestion(text) || isMarketBriefingQuestion(text) || QUESTION_TRIGGERS.some((re) => re.test(text));
 }
 
 /**
@@ -83,6 +97,7 @@ export function looksLikeQuestion(text: string): boolean {
 
 export const SUPPORTED_QUESTIONS_GUIDE = [
   "아직 답할 수 있는 질문이 아니에요. 이렇게 물어봐 주세요.",
+  "· 내가 가진 종목들 하루 사이에 있었던 일 알려줘",
   "· 오늘 미장 어땠어?",
   "· 애플 어제 무슨 일 있었어?",
   "· 테슬라 12월 15일 왜 떨어졌어?",

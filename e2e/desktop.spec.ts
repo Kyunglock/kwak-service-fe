@@ -144,3 +144,40 @@ test('종목을 선택해도 미장 질문은 원문으로 보내고 근거를 �
   await expect(page.getByText(/^시황 기사 /)).toHaveText(['시황 기사 1', '시황 기사 2']);
   expect(errors).toEqual([]);
 });
+
+test('다른 종목을 선택해도 어제 규글 어땠어 질문은 종목을 덧붙이지 않는다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  const question = '어제 규글 어땠어?';
+  await page.route('**/api/v1/qa/ask', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ text: question });
+    await route.fulfill({ json: { success: true, data: { questionType: 'DAY_NEWS', answer: '알파벳 C (GOOG) 뉴스' } } });
+  });
+  await page.goto('/?tab=assistant');
+  await page.getByLabel('분석 대상').selectOption('NVDA');
+  await page.locator('textarea').fill(question);
+  await page.locator('textarea').press('Enter');
+  await expect(page.getByText('알파벳 C (GOOG) 뉴스')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('보유 종목 하루 뉴스 버튼과 직접 입력 모두 선택한 포트폴리오로 조회한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  const requests: unknown[] = [];
+  await page.route('**/api/v1/qa/ask', async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ json: { success: true, data: { answer: '보유 종목 뉴스 ' + requests.length } } });
+  });
+  await page.goto('/?tab=assistant');
+  await page.getByRole('button', { name: '보유 종목 하루 뉴스' }).click();
+  await expect(page.getByText('보유 종목 뉴스 1')).toBeVisible();
+  await page.getByLabel('분석 대상').selectOption('NVDA');
+  const text = '내가 가진 종목들 하루사이에 있었던 일 알려줘';
+  await page.locator('textarea').fill(text);
+  await page.locator('textarea').press('Enter');
+  await expect(page.getByText('보유 종목 뉴스 2')).toBeVisible();
+  expect(requests).toEqual([
+    { text: '보유 종목 하루 뉴스', holdingsNewsPortfolioId: 1 },
+    { text, holdingsNewsPortfolioId: 1 },
+  ]);
+  expect(errors).toEqual([]);
+});

@@ -10,6 +10,20 @@ describe("detectQuestionIntent", () => {
     (text) => expect(routeInput({ text, hasImage: false, hasFollowUp: false })).toBe("question"),
   );
 
+  it.each(["구글", "규글?", "어제 규글 어땠어?", "어제 구글 어땠어?", "구글은 어제 어땠어?", "구글 어때?", "GOOGL 어제 어땠어?"])(
+    "%s를 시황 질문으로 보낸다",
+    (text) => expect(routeInput({ text, hasImage: false, hasFollowUp: false })).toBe("question"),
+  );
+
+  it.each(["내가 가진 종목들 하루사이에 있었던 일 알려줘", "보유 종목 하루 뉴스", "내 주식 24시간 소식"])(
+    "%s는 시황 질문이다",
+    (text) => expect(routeInput({ text, hasImage: false, hasFollowUp: false })).toBe("question"),
+  );
+
+  it("구글 매매 기록은 매매 경로를 유지한다", () => {
+    expect(routeInput({ text: "어제 구글 2주 샀어", hasImage: false, hasFollowUp: false })).toBe("trade");
+  });
+
   it("미장 매매 기록은 브리핑으로 처리하지 않는다", () => {
     expect(detectQuestionIntent("오늘 미장에서 애플 2주 샀어")).toBe(false);
   });

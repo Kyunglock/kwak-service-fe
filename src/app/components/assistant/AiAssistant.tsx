@@ -11,7 +11,7 @@ import type {
 import { getPortfoliosByUser, getPortfolioDetail } from "@/app/services/portfolioService";
 import { captureTradeImage, captureTradeText } from "@/app/services/tradeCaptureService";
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
-import { SUPPORTED_QUESTIONS_GUIDE, isMarketBriefingQuestion, looksLikeQuestion, routeInput } from "./questionIntent";
+import { SUPPORTED_QUESTIONS_GUIDE, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 
 /** 서버 상한(4MB)과 맞춘다 — 올리기 전에 걸러 왕복을 줄인다. */
@@ -19,7 +19,7 @@ const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"];
 
 import { AnalysisPanel } from "./AnalysisPanel";
-const EXAMPLES = ["배당 분석해줘", "투자 성향을 점검해 줘", "리밸런싱 제안해줘"];
+const EXAMPLES = ["보유 종목 하루 뉴스", "배당 분석해줘", "투자 성향을 점검해 줘", "리밸런싱 제안해줘"];
 
 type Message =
   | { id: string; role: "user"; text: string; imageUrl?: string }
@@ -153,7 +153,7 @@ export function AiAssistant() {
       valid = false;
     };
   }, [portfolioId, revision]);
-  const examples = scope ? ["보유 비중 확인", "손익 분석", "1주 매수 미리보기"] : EXAMPLES.slice(0, 3);
+  const examples = scope ? ["보유 비중 확인", "손익 분석", "1주 매수 미리보기"] : EXAMPLES;
   const [panels, setPanels] = useState<string[]>([]);
   const [active, setActive] = useState("");
   useEffect(() => {
@@ -173,7 +173,7 @@ export function AiAssistant() {
     const text = (overrideText ?? input).trim();
     const file = imageFile;
     if (!text && !file) return;
-    const stockAnalysis = scope
+    const stockAnalysis = scope && !(mentionsAlphabet(text) && /수익률/.test(text))
       ? /매수.*미리보기/.test(text)
         ? "매수 미리보기"
         : /손익|수익률/.test(text)
@@ -203,16 +203,16 @@ export function AiAssistant() {
 
     // 이미지가 있으면 항상 매매기록 경로(스크린샷은 질문일 수 없다).
     // 되묻기에 답하는 중이면 짧은 답도 질문 경로로 간다(routeInput 참고).
-    // 질문 경로는 포트폴리오가 필요 없으므로 아래 포트폴리오 가드보다 먼저 갈린다.
     const isQuestion = routeInput({ text, hasImage: !!file, hasFollowUp: !!followUp }) === "question";
-    const carriedFollowUp = isQuestion ? followUp : null;
+    const holdingsNews = isQuestion && isHoldingsNewsQuestion(text);
+    const carriedFollowUp = isQuestion && !holdingsNews ? followUp : null;
 
-    if (!isQuestion && !portfolioId) {
+    if ((!isQuestion || holdingsNews) && !portfolioId) {
       push({
         id: nextId(),
         role: "assistant",
         kind: "text",
-        text: "기록을 담을 포트폴리오를 준비하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.",
+        text: holdingsNews ? "보유 종목을 조회할 포트폴리오를 선택해 주세요." : "기록을 담을 포트폴리오를 준비하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.",
         tone: "error",
       });
       return;
@@ -237,10 +237,11 @@ export function AiAssistant() {
     try {
       if (isQuestion) {
         const res = await askMarketQuestion(
-          scope && !carriedFollowUp && !text.includes(scope) && !isMarketBriefingQuestion(text)
+          scope && !holdingsNews && !carriedFollowUp && !text.includes(scope) && !isMarketBriefingQuestion(text) && !mentionsAlphabet(text)
             ? scope + " " + text
             : text,
           carriedFollowUp,
+          holdingsNews ? portfolioId : undefined,
         );
         setFollowUp(res.data.data.followUp ?? null);
         push({
@@ -314,7 +315,7 @@ export function AiAssistant() {
 
   const quickLabels = scope
     ? ["보유 비중", "손익 분석", "매수 미리보기"]
-    : ["배당 분석", "투자 성향", "리밸런싱"];
+    : ["하루 뉴스", "배당 분석", "투자 성향", "리밸런싱"];
   const picker = portfolios.length > 0 && (
     <div className="desk-tabs ai-picker justify-center">
       <select

@@ -271,6 +271,9 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
+  .ai-examples:has(> button:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .desk-tabs.ai-examples button,
   .ai-welcome .ai-examples button {
     padding: 5px 1px;

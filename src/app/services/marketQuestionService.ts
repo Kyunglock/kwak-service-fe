@@ -15,9 +15,11 @@ const BASE_URL = "/api/v1/qa";
 export const askMarketQuestion = (
   text: string,
   followUp?: MarketQuestionFollowUp | null,
+  holdingsNewsPortfolioId?: number,
 ) => {
   return insightApiClient.post<ApiResponse<MarketQuestionResponse>>(`${BASE_URL}/ask`, {
     text,
+    ...(holdingsNewsPortfolioId ? { holdingsNewsPortfolioId } : {}),
     // 되묻기에 대한 답이면 앞 질문 문맥을 같이 보낸다 — 서버가 빈 칸만 채워 이어 처리한다
     ...(followUp ? { followUp } : {}),
   });

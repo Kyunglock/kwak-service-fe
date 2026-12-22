@@ -5,6 +5,15 @@ import { detectQuestionIntent, looksLikeQuestion, routeInput } from "./questionI
 // 이 테스트의 핵심이다 — 오탐되면 매매기록을 입력했는데 시황 질문 경로로 새서
 // 포트폴리오 확인 없이 처리되거나 엉뚱한 답이 나간다.
 describe("detectQuestionIntent", () => {
+  it.each(["어제 미장어땠어?", "오늘 미장 어땠어?", "미국 증시 오늘 요약해줘", "어제나 오늘 미장어땠어?"])(
+    "%s 질문을 포트폴리오 없이 시황 경로로 보낸다",
+    (text) => expect(routeInput({ text, hasImage: false, hasFollowUp: false })).toBe("question"),
+  );
+
+  it("미장 매매 기록은 브리핑으로 처리하지 않는다", () => {
+    expect(detectQuestionIntent("오늘 미장에서 애플 2주 샀어")).toBe(false);
+  });
+
   it("매매기록 예문은 질문으로 오탐하지 않는다", () => {
     expect(detectQuestionIntent("어제 애플 10주를 230달러에 샀어")).toBe(false);
     expect(detectQuestionIntent("삼성전자 5주 71,000원에 매도했어")).toBe(false);

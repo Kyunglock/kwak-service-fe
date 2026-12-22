@@ -1,5 +1,12 @@
-// S&P 500 주요 종목 데이터
+// S&P 500 주요 종목 및 별도 추적 종목
 export const sp500Stocks = [
+  // 별도 추적 종목
+  {
+    symbol: "ANT",
+    name: "Anthropic, PBC",
+    nameKr: "앤트로픽",
+    sector: "기술주",
+  },
   // 기술주
   {
     symbol: "AAPL",

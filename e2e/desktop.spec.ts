@@ -119,3 +119,28 @@ test('포트폴리오, 요청 기반 분석 탭과 예측 배지', async ({ page
   await expect(page.locator('dialog[open]')).toContainText('3연승 · 달성');
   expect(errors).toEqual([]);
 });
+
+test('종목을 선택해도 미장 질문은 원문으로 보내고 근거를 두 건까지만 표시한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  const question = '어제 미장어땠어?';
+  await page.route('**/api/v1/qa/ask', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ text: question });
+    await route.fulfill({
+      json: {
+        success: true,
+        data: {
+          questionType: 'MARKET_BRIEFING',
+          answer: '미국 증시 요약입니다.',
+          sources: [1, 2, 3].map((n) => ({ kind: 'NEWS', title: '시황 기사 ' + n })),
+        },
+      },
+    });
+  });
+  await page.goto('/?tab=assistant');
+  await page.getByLabel('분석 대상').selectOption('NVDA');
+  await page.locator('textarea').fill(question);
+  await page.locator('textarea').press('Enter');
+  await expect(page.getByText('미국 증시 요약입니다.')).toBeVisible();
+  await expect(page.getByText(/^시황 기사 /)).toHaveText(['시황 기사 1', '시황 기사 2']);
+  expect(errors).toEqual([]);
+});

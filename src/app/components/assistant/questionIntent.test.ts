@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectQuestionIntent, looksLikeQuestion, routeInput } from "./questionIntent";
+import { detectQuestionIntent, isHoldingsNewsQuestion, looksLikeQuestion, routeInput } from "./questionIntent";
 
 // 매매기록 예문(AiAssistant.tsx 의 EXAMPLES 앞 3개)이 질문으로 오탐되지 않는 것이
 // 이 테스트의 핵심이다 — 오탐되면 매매기록을 입력했는데 시황 질문 경로로 새서
@@ -15,9 +15,9 @@ describe("detectQuestionIntent", () => {
     (text) => expect(routeInput({ text, hasImage: false, hasFollowUp: false })).toBe("question"),
   );
 
-  it.each(["내가 가진 종목들 하루사이에 있었던 일 알려줘", "보유 종목 하루 뉴스", "내 주식 24시간 소식"])(
-    "%s는 시황 질문이다",
-    (text) => expect(routeInput({ text, hasImage: false, hasFollowUp: false })).toBe("question"),
+  it.each(["내가 가진 종목들 하루사이에 있었던 일 알려줘", "보유 종목 하루 뉴스", "보유종하루뉴스", "내 주식 24시간 소식"])(
+    "%s는 보유 종목 뉴스 질문이다",
+    (text) => expect(isHoldingsNewsQuestion(text)).toBe(true),
   );
 
   it("구글 매매 기록은 매매 경로를 유지한다", () => {
@@ -123,7 +123,11 @@ describe("routeInput", () => {
   });
 
   it("되묻기 중이 아니면 기존 트리거 판단을 따른다", () => {
-    expect(route("어제")).toBe("trade");
+    expect(route("어제")).toBe("ambiguous");
+    expect(route("애플 올해 얼마나 벌었을까")).toBe("ambiguous");
+    expect(route("저녁 메뉴 추천해줘")).toBe("ambiguous");
+    expect(route("애플 10주 200달러")).toBe("trade");
+    expect(route("테슬라 좀 샀어")).toBe("trade");
     expect(route("애플 어제 무슨 일 있었어?")).toBe("question");
     expect(route("엔비디아 2주 매수, 단가는 180.5")).toBe("trade");
   });

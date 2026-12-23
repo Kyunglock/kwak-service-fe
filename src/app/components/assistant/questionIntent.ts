@@ -11,7 +11,7 @@
  */
 
 export function isHoldingsNewsQuestion(text: string): boolean {
-  const q = text.replace(/\s/g, "");
+  const q = text.replace(/\s/g, "").replace(/보유종(?=하루뉴스)/, "보유종목");
   return /(?:(?:내가?|제가?)?(?:가진|보유(?:한|중인)?|들고있는|갖고있는|가지고있는)|내|제)(?:종목|주식|포트폴리오)/.test(q)
     && /있었던일|무슨일|뉴스|소식|이슈|브리핑|하루요약|24시간요약/.test(q)
     && !/지난주|이번주|주간|한달|개월|일주일/.test(q);
@@ -77,11 +77,16 @@ export function routeInput(input: {
   text: string;
   hasImage: boolean;
   hasFollowUp: boolean;
-}): "question" | "trade" {
+}): "question" | "trade" | "ambiguous" {
   if (input.hasImage) return "trade";
   if (looksLikeTrade(input.text)) return "trade";
   if (input.hasFollowUp) return "question";
-  return detectQuestionIntent(input.text) ? "question" : "trade";
+  if (detectQuestionIntent(input.text)) return "question";
+  // 수량·가격만 적은 기록과 짧은 매매 문장도 기존 초안 경로로 보낸다.
+  if (TRADE_QTY.test(input.text) || /샀|팔았|매수했|매도했|\d.*(?:매수|매도)|(?:매수|매도).*\d/i.test(input.text)) {
+    return "trade";
+  }
+  return "ambiguous";
 }
 
 /**

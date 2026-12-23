@@ -203,7 +203,8 @@ export function AiAssistant() {
 
     // 이미지가 있으면 항상 매매기록 경로(스크린샷은 질문일 수 없다).
     // 되묻기에 답하는 중이면 짧은 답도 질문 경로로 간다(routeInput 참고).
-    const isQuestion = routeInput({ text, hasImage: !!file, hasFollowUp: !!followUp }) === "question";
+    const route = routeInput({ text, hasImage: !!file, hasFollowUp: !!followUp });
+    const isQuestion = route !== "trade";
     const holdingsNews = isQuestion && isHoldingsNewsQuestion(text);
     const carriedFollowUp = isQuestion && !holdingsNews ? followUp : null;
 
@@ -237,11 +238,12 @@ export function AiAssistant() {
     try {
       if (isQuestion) {
         const res = await askMarketQuestion(
-          scope && !holdingsNews && !carriedFollowUp && !text.includes(scope) && !isMarketBriefingQuestion(text) && !mentionsAlphabet(text)
+          route === "question" && scope && !holdingsNews && !carriedFollowUp && !text.includes(scope) && !isMarketBriefingQuestion(text) && !mentionsAlphabet(text)
             ? scope + " " + text
             : text,
           carriedFollowUp,
           holdingsNews ? portfolioId : undefined,
+          route === "ambiguous" ? { portfolioId: portfolioId || undefined, stockCd: scope || undefined } : undefined,
         );
         setFollowUp(res.data.data.followUp ?? null);
         push({

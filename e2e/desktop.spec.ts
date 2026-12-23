@@ -175,9 +175,30 @@ test('보유 종목 하루 뉴스 버튼과 직접 입력 모두 선택한 포�
   await page.locator('textarea').fill(text);
   await page.locator('textarea').press('Enter');
   await expect(page.getByText('보유 종목 뉴스 2')).toBeVisible();
+  await page.locator('textarea').fill('보유종하루뉴스');
+  await page.locator('textarea').press('Enter');
+  await expect(page.getByText('보유 종목 뉴스 3')).toBeVisible();
   expect(requests).toEqual([
     { text: '보유 종목 하루 뉴스', holdingsNewsPortfolioId: 1 },
     { text, holdingsNewsPortfolioId: 1 },
+    { text: '보유종하루뉴스', holdingsNewsPortfolioId: 1 },
   ]);
+  expect(errors).toEqual([]);
+});
+
+test('모호한 입력은 매매 초안 대신 명령 검색을 요청하고 예시를 표시한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  const text = '오늘 저녁 메뉴 추천해줘';
+  await page.route('**/api/v1/qa/ask', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ text, commandContext: { portfolioId: 1, stockCd: 'NVDA' } });
+    await route.fulfill({ json: { success: true, data: {
+      questionType: 'UNKNOWN', answer: '이렇게 물어봐 주세요. 애플 어제 무슨 일 있었어?',
+    } } });
+  });
+  await page.goto('/?tab=assistant');
+  await page.getByLabel('분석 대상').selectOption('NVDA');
+  await page.locator('textarea').fill(text);
+  await page.locator('textarea').press('Enter');
+  await expect(page.getByText(/이렇게 물어봐 주세요/)).toBeVisible();
   expect(errors).toEqual([]);
 });

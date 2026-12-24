@@ -137,17 +137,24 @@ export function AiAssistant() {
   };
 
   const [stocks, setStocks] = useState<PortfolioItemResponse[]>([]);
+  const [stockStatus, setStockStatus] = useState<"loading" | "ready" | "error">("loading");
+  const holdings = stocks.filter((stock) => stock.holdQty > 0);
   const [scope, setScope] = useState("");
   const [revision, refresh] = useState(0);
   useEffect(() => {
     if (!portfolioId) return;
     let valid = true;
+    setStockStatus("loading");
     getPortfolioDetail(portfolioId)
       .then((r) => {
-        if (valid) setStocks(r.data.data.positions ?? []);
+        if (!valid) return;
+        setStocks(r.data.data.positions ?? []);
+        setStockStatus("ready");
       })
       .catch(() => {
-        if (valid) setStocks([]);
+        if (!valid) return;
+        setStocks([]);
+        setStockStatus("error");
       });
     return () => {
       valid = false;
@@ -163,10 +170,10 @@ export function AiAssistant() {
     const current = panel.querySelector<HTMLElement>('[aria-pressed="true"]');
     current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [active, showResults]);
-  const openPanel = (name: string) => {
+  const openPanel = (name: string, showOnMobile = true) => {
     setPanels((prev) => (prev.includes(name) ? prev : [...prev, name]));
     setActive(name);
-    setShowResults(true);
+    setShowResults(showOnMobile);
   };
   const send = async (overrideText?: string) => {
     if (pending) return;
@@ -261,6 +268,10 @@ export function AiAssistant() {
         ? await captureTradeImage(portfolioId, file)
         : await captureTradeText(portfolioId, text);
       const draft = res.data.data;
+      if (draft.items.some((item) => item.transType === "BUY")) {
+        openPanel("보유 종목", false);
+        refresh((n) => n + 1);
+      }
 
       if (draft.items.length === 0) {
         // 질문 트리거엔 안 걸렸지만 질문처럼 보이는 문장이면 "매매 내역을 찾지 못했다"
@@ -461,7 +472,7 @@ export function AiAssistant() {
             대화
           </button>
           <button aria-pressed={showResults} onClick={() => setShowResults(true)}>
-            분석 결과 <span>{panels.length}</span>
+            {active === "보유 종목" ? active : "분석 결과"} <span>{panels.length}</span>
           </button>
         </div>
       )}
@@ -579,7 +590,29 @@ export function AiAssistant() {
               </div>
             ))}
           </div>
-          <AnalysisPanel title={active} key={active + portfolioId + ":" + revision} id={portfolioId} />
+          {active !== "보유 종목" ? (
+            <AnalysisPanel title={active} key={active + portfolioId + ":" + revision} id={portfolioId} />
+          ) : stockStatus === "loading" ? (
+            <p>보유 종목을 불러오는 중입니다.</p>
+          ) : stockStatus === "error" ? (
+            <button onClick={() => refresh((n) => n + 1)}>보유 종목 다시 불러오기</button>
+          ) : holdings.length === 0 ? (
+            <p>아직 보유한 종목이 없어요.</p>
+          ) : (
+            <ul aria-label="현재 보유 종목" className="divide-y divide-border text-sm">
+              {holdings.map(({ stockCd, stockNm, holdQty, currency }) => (
+                <li key={currency + stockCd} className="flex items-center justify-between gap-3 py-3">
+                  <span className="min-w-0 truncate font-medium">
+                    {stockNm || stockCd}
+                    {stockNm && stockNm !== stockCd && (
+                      <small className="ml-2 text-muted-foreground">{stockCd}</small>
+                    )}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{holdQty.toLocaleString("ko-KR", { maximumFractionDigits: 10 })}주</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
     </div>

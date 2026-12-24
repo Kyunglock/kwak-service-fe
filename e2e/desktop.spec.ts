@@ -32,6 +32,12 @@ async function mockDashboard(page: import('@playwright/test').Page) {
     if (!['xhr', 'fetch', 'eventsource'].includes(req.resourceType())) return route.continue();
     const path = new URL(req.url()).pathname;
     let data: unknown = null;
+    if (path.endsWith('/trades/capture/text'))
+      data = { draftId: 1, items: [{ ...transactions[0], qty: 2, lineNo: 1, rawName: '애플' }] };
+    if (path.endsWith('/trades/capture/confirm')) {
+      positions[0].holdQty += 2;
+      data = { savedCount: 1, failedCount: 0 };
+    }
     if (path.endsWith('/users/me')) data = { nickname: '테스트' };
     if (path.endsWith('/portfolios')) data = portfolios;
     if (path.endsWith('/dashboard') || path.endsWith('/detail'))
@@ -69,6 +75,19 @@ async function mockDashboard(page: import('@playwright/test').Page) {
   });
   return errors;
 }
+test('매수 초안 옆에 현재 보유량을 표시하고 저장 후 갱신한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  await page.goto('/?tab=assistant');
+  await expect(page.getByLabel('분석 대상').locator('option[value="AAPL"]')).toHaveCount(1);
+  const input = page.getByLabel('메시지 입력');
+  await input.fill('애플 2주 매수 단가 80달러');
+  await input.press('Enter');
+  const apple = page.getByLabel('현재 보유 종목').locator('li').filter({ hasText: 'AAPL' });
+  await expect(apple).toContainText('10주');
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(apple).toContainText('12주');
+  expect(errors).toEqual([]);
+});
 test('휴대폰에서 대화와 분석 결과를 전환하고 작성 중인 내용을 유지한다', async ({ page }) => {
   const errors = await mockDashboard(page);
   await page.setViewportSize({ width: 375, height: 740 });
@@ -113,7 +132,8 @@ test('포트폴리오, 요청 기반 분석 탭과 예측 배지', async ({ page
   await page.getByRole('button', { name: '손익 분석', exact: true }).click();
   await expect(page.getByLabel('NVDA · 손익 분석 닫기')).toBeVisible();
   await expect(page.getByText(/평가 손익.*수익률/)).toBeVisible();
-  await page.locator('nav').getByText('주식 일기예보').click();
+  await expect(page.locator('nav').getByText('주식 일기예보')).toHaveCount(0);
+  await page.goto('/?tab=weather');
   await expect(page.locator('.wx-miss')).toContainText('-10.00%p');
   await page.locator('.wx-person').first().click();
   await expect(page.locator('dialog[open]')).toContainText('3연승 · 달성');

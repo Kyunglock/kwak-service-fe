@@ -600,18 +600,32 @@ export function AiAssistant() {
             <p>아직 보유한 종목이 없어요.</p>
           ) : (
             <ul aria-label="현재 보유 종목" className="divide-y divide-border text-sm">
-              {holdings.map(({ stockCd, stockNm, holdQty, currency }) => (
-                <li key={currency + stockCd} className="flex items-center justify-between gap-3 py-3">
-                  <span className="min-w-0 truncate font-medium">
-                    {stockNm || stockCd}
-                    {stockNm && stockNm !== stockCd && (
-                      <small className="ml-2 text-muted-foreground">{stockCd}</small>
-                    )}
-                  </span>
-                  <span className="shrink-0 tabular-nums">{holdQty.toLocaleString("ko-KR", { maximumFractionDigits: 10 })}주</span>
-                </li>
-              ))}
+              {holdings.map(({ stockCd, stockNmKo, stockNm, holdQty, currency, buyPrice, buyAmount, closePrice }) => {
+                const name = stockNmKo || stockNm || stockCd;
+                const rate = closePrice != null && buyAmount > 0
+                  ? ((closePrice * holdQty) / buyAmount - 1) * 100
+                  : null;
+                const average = buyPrice.toLocaleString("ko-KR", { style: "currency", currency });
+                return (
+                  <li key={currency + stockCd} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-3 tabular-nums">
+                    <span className="min-w-0 truncate font-medium">
+                      {name}
+                      {name !== stockCd && <small className="ml-2 text-muted-foreground">{stockCd}</small>}
+                    </span>
+                    <span className="text-right">{holdQty.toLocaleString("ko-KR", { maximumFractionDigits: 10 })}주</span>
+                    <span className="text-xs text-muted-foreground">평단가 {average}</span>
+                    <span className="text-right font-semibold"
+                      style={{ color: rate ? (rate > 0 ? "var(--up)" : "var(--down)") : undefined }}>
+                      <span className="sr-only">수익률 </span>
+                      {rate == null ? "—" : (rate > 0 ? "+" : "") + rate.toFixed(2) + "%"}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
+          )}
+          {active === "보유 종목" && stockStatus === "ready" && holdings.length > 0 && (
+            <p className="mt-2 text-right text-xs text-muted-foreground">수익률은 최근 종가 기준입니다.</p>
           )}
         </section>
       )}

@@ -36,6 +36,7 @@ async function mockDashboard(page: import('@playwright/test').Page) {
       data = { draftId: 1, items: [{ ...transactions[0], qty: 2, lineNo: 1, rawName: '애플' }] };
     if (path.endsWith('/trades/capture/confirm')) {
       positions[0].holdQty += 2;
+      positions[0].buyAmount += 160;
       data = { savedCount: 1, failedCount: 0 };
     }
     if (path.endsWith('/users/me')) data = { nickname: '테스트' };
@@ -84,8 +85,11 @@ test('매수 초안 옆에 현재 보유량을 표시하고 저장 후 갱신한
   await input.press('Enter');
   const apple = page.getByLabel('현재 보유 종목').locator('li').filter({ hasText: 'AAPL' });
   await expect(apple).toContainText('10주');
+  await expect(apple).toContainText('평단가 $80.00');
+  await expect(apple).toContainText('+25.00%');
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(apple).toContainText('12주');
+  await expect(apple).toContainText('+25.00%');
   expect(errors).toEqual([]);
 });
 test('휴대폰에서 대화와 분석 결과를 전환하고 작성 중인 내용을 유지한다', async ({ page }) => {

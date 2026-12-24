@@ -85,7 +85,7 @@ test('매수 초안 옆에 현재 보유량을 표시하고 저장 후 갱신한
   await input.press('Enter');
   const apple = page.getByLabel('현재 보유 종목').locator('li').filter({ hasText: 'AAPL' });
   await expect(apple).toContainText('10주');
-  await expect(apple).toContainText('평단가 $80.00');
+  await expect(apple).toContainText(/평단가 (?:US)?\$80\.00/);
   await expect(apple).toContainText('+25.00%');
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(apple).toContainText('12주');

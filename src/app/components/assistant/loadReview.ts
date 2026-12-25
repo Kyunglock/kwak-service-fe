@@ -1,3 +1,8 @@
+import {
+  prepareReview,
+  needsRates,
+  benchmarkPricesInUsd,
+} from "./reviewCurrency";
 import api from "@/app/utils/apiClient";
 import { getPortfolioDetail } from "@/app/services/portfolioService";
 import { getDividendHistory } from "@/app/services/marketDividendService";
@@ -8,8 +13,8 @@ import type {
   TransactionResponse,
 } from "@/app/types";
 import { receivedAnswer } from "./receivedDividends";
-import { date, review, type Topic, type Point } from "./portfolioReview";
-import { profitAnswer, type Rates } from "./portfolioProfit";
+import { won, date, review, type Topic, type Point } from "./portfolioReview";
+import { onlyFx, profitSummary, type Rates } from "./portfolioProfit";
 
 async function rates(): Promise<Rates> {
   // Fixed public range. Never send portfolio identifiers or trading dates.
@@ -33,22 +38,37 @@ export async function loadReview(
   topic: Topic,
   text: string,
   id: number,
+  selected = "",
 ): Promise<{ answer: string; sources?: MarketQuestionSource[] }> {
   const today = new Date().toLocaleDateString("sv-SE", {
     timeZone: "Asia/Seoul",
   });
   const all: TransactionResponse[] = (await getPortfolioDetail(id)).data.data
     .transactions;
-  const trades = all
+  const records = all
+    .filter((t) => !selected || t.stockCd === selected)
     .filter((t) => date(t) <= today)
     .sort(
       (a, b) => a.transDt.localeCompare(b.transDt) || a.transId - b.transId,
     );
-  if (!trades.length)
-    return { answer: "선택한 포트폴리오에 매매 기록이 없어요." };
+  if (!records.length)
+    return {
+      answer: selected
+        ? selected + " 매매 기록이 없어요."
+        : "선택한 포트폴리오에 매매 기록이 없어요.",
+    };
+  const benchmark = topic === "SPY" || topic === "QQQ";
+  const input = benchmark
+    ? records.filter((t) => t.transType === "BUY")
+    : records;
+  if (!input.length) return { answer: "비교할 매수 기록이 없어요." };
+  const fx = needsRates(input, topic) ? await rates() : {};
+  const { groups, notes } = prepareReview(input, topic, fx, today);
+  const trades = groups.flat();
+  if (!trades.length) return { answer: notes.join("\n") };
   const codes = [...new Set(trades.map((t) => t.stockCd))];
   const divs: DividendHistoryRecord[] = [];
-  if (topic === "profit" || topic === "dividend") {
+  if ((topic === "profit" && !onlyFx(text)) || topic === "dividend") {
     for (let i = 0; i < codes.length; i += 6) {
       const batch = await Promise.all(
         codes.slice(i, i + 6).map(getDividendHistory),
@@ -56,13 +76,10 @@ export async function loadReview(
       for (const response of batch) divs.push(...response.data.data);
     }
     if (topic === "dividend")
-      return { answer: receivedAnswer(trades, divs, today) };
+      return {
+        answer: [receivedAnswer(trades, divs, today), ...notes].join("\n"),
+      };
   }
-  if (trades.some((t) => t.currency !== "USD"))
-    return {
-      answer:
-        "이 분석은 달러 매매 기록만 지원합니다. 서로 다른 통화를 합산하지 않았어요.",
-    };
   const prices: Point[] = [];
   async function load(list: string[], years: number) {
     const res = await api.get<{ data: Point[] }>(
@@ -72,18 +89,42 @@ export async function loadReview(
     prices.push(...res.data.data.filter((p) => p.date <= today));
   }
   if (topic !== "habits") {
-    const benchmark = topic === "SPY" || topic === "QQQ";
     if (benchmark) await load([topic], 20);
-    const rest = codes.filter((c) => !benchmark || c !== topic);
+    const rest = codes.filter(
+      (c) => !benchmark || (c !== topic && benchmarkPricesInUsd(c)),
+    );
     for (let i = 0; i < rest.length; i += 50)
       await load(rest.slice(i, i + 50), 1);
   }
-  if (topic === "profit")
-    return {
-      answer: profitAnswer(text, trades, prices, divs, today, await rates()),
-    };
-  const answer = review(topic, text, trades, prices);
-  if (topic !== "daily" || /종목\s*만/.test(text)) return { answer };
+  const summaries =
+    topic === "profit"
+      ? groups.map((group) =>
+          profitSummary(text, group, prices, divs, today, fx),
+        )
+      : [];
+  const sections = groups.map((group, i) => {
+    const result = summaries[i]?.answer ?? review(topic, text, group, prices);
+    return groups.length > 1
+      ? (group[0].currency === "KRW" ? "[원화 종목]" : "[달러 종목]") +
+          "\n" +
+          result
+      : result;
+  });
+  if (summaries.length > 1 && summaries.every((s) => s.total !== undefined)) {
+    sections.unshift(
+      (input.length === trades.length ? "전체" : "분석 가능 종목") +
+        " 누적 손익 추정 " +
+        won(summaries.reduce((n, s) => n + (s.total ?? 0), 0)),
+    );
+  }
+  if (benchmark && codes.some((c) => !benchmarkPricesInUsd(c)))
+    notes.push(
+      "원화 종목은 ETF 매수금에 포함하고 원래 종목의 평가액 비교는 생략했어요.",
+    );
+  if (selected) sections.unshift(selected + " 기준");
+  const answer = [...sections, ...notes].join("\n\n");
+  if (selected || topic !== "daily" || /종목\s*만/.test(text))
+    return { answer };
   try {
     const news = (await askMarketQuestion("보유 종목 하루 뉴스", null, id)).data
       .data;

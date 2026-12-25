@@ -468,3 +468,27 @@ test('포트폴리오 비교 후 QQQ와 매수일별 후속 질문을 이어간�
   await page.getByRole('button', { name: '매수일별로 보여줘' }).click();
   await expect(page.getByText('AAPL → QQQ $800.00 → $960.00')).toBeVisible();
 });
+
+test('휴대폰 혼합 통화 계좌에서 전체 손익과 환차익을 구분한다', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await mockDashboard(page);
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  const positions = [{ stockCd: 'AAPL', currency: ' usd ', price: 100 }, { stockCd: '005930.KS', currency: 'KRW', price: 50000 }];
+  const transactions = positions.map((p, i) => ({ ...p, transId: i, qty: 1, transType: 'BUY', transDt: '2025-01-02' }));
+  await page.route('**/portfolios/1/detail', r => r.fulfill({ json: { data: { positions, transactions } } }));
+  await page.route('**/markets/dividends/*', r => r.fulfill({ json: { data: [] } }));
+  await page.route('**/history/batch?**', r => r.fulfill({ json: { data: [
+    { stockCd: 'AAPL', date: today, close: 110 }, { stockCd: '005930.KS', date: today, close: 51000 },
+  ] } }));
+  await page.route('https://api.frankfurter.dev/**', r => r.fulfill({ json: { rates: { '2025-01-02': { KRW: 1300 }, [today]: { KRW: 1400 } } } }));
+  await page.goto('/?tab=assistant');
+  await expect(page.getByLabel('기록할 포트폴리오')).toBeVisible();
+  await expect(page.getByRole('button', { name: '배당·환차익 포함 총손익' })).toBeInViewport();
+  await page.getByRole('button', { name: '배당·환차익 포함 총손익' }).click();
+  await expect(page.getByText('전체 누적 손익 추정 ₩25,000')).toBeVisible();
+  await expect.poll(() => page.getByText('전체 누적 손익 추정 ₩25,000').evaluate(el => Math.round(el.getBoundingClientRect().top - el.parentElement!.parentElement!.getBoundingClientRect().top))).toBeGreaterThanOrEqual(0);
+  await page.getByRole('button', { name: '환차익만 보여줘' }).click();
+  await expect(page.getByText('AAPL  ₩10,000')).toBeVisible();
+  await expect(page.getByText('매매·평가손익')).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});

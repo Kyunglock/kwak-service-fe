@@ -85,6 +85,9 @@ test('초안에서는 예상 평단가만 표시하고 저장하면 보유 종�
   await page.goto('/?tab=assistant');
   await expect(page.getByLabel('분석 대상').locator('option[value="AAPL"]')).toHaveCount(1);
   const input = page.getByLabel('메시지 입력');
+  await expect(page.locator('.ai-composer input[type="file"]')).toHaveCount(0);
+  await expect(page.getByText('화면 캡처')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '보내기' })).toBeDisabled();
   await input.fill('애플 2주 매수 단가 80달러');
   await input.press('Enter');
   const apple = page.getByLabel('현재 보유 종목').locator('li').filter({ hasText: 'AAPL' });

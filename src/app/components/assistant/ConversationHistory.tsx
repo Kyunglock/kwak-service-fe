@@ -100,7 +100,7 @@ export function ConversationHistory({ current, disabled, onOpen }: Props) {
           </div>;
         })}
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">질문과 답변은 계정에 저장됩니다. 매매 초안과 첨부 이미지는 제외됩니다.</p>
+      <p className="mt-3 text-xs text-muted-foreground">질문과 답변은 계정에 저장됩니다. 매매 초안은 제외됩니다.</p>
     </dialog>
   </>;
 }

@@ -19,20 +19,6 @@ export const captureTradeText = (portfolioId: number, text: string) => {
   });
 };
 
-/** 증권사 화면 캡처에서 매매 내역 추출 (png/jpeg/webp/gif, 4MB 이하). */
-export const captureTradeImage = (portfolioId: number, image: File) => {
-  const form = new FormData();
-  form.append("image", image);
-  return apiClient.post<ApiResponse<TradeDraftResponse>>(
-    `${BASE_URL}/image`,
-    form,
-    {
-      params: { portfolioId },
-      headers: { "Content-Type": "multipart/form-data" },
-    },
-  );
-};
-
 /** 사용자가 확인·수정한 항목을 실제 거래내역으로 저장. */
 export const confirmTradeDraft = (
   draftId: string,

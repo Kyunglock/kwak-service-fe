@@ -56,3 +56,18 @@ export const getPortfolioDashboard = () => {
 export const getPortfolioDetail = (portfolioId: number) => {
   return apiClient.get(`${BASE_URL}/${portfolioId}/detail`);
 };
+
+export type PortfolioLayout = {
+  cols: number;
+  cards: { i: string; x: number; y: number; w: number; h: number }[];
+};
+
+export async function getPortfolioLayout(id: number): Promise<PortfolioLayout | null> {
+  const response = await apiClient.get(BASE_URL + '/' + id + '/layout');
+  return response.data.data ?? null;
+}
+
+export async function savePortfolioLayout(id: number, layout: PortfolioLayout, initial = false): Promise<PortfolioLayout> {
+  const response = await apiClient.put(BASE_URL + '/' + id + '/layout', layout, { params: { initial } });
+  return response.data.data;
+}

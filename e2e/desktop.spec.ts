@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-async function mockDashboard(page: import('@playwright/test').Page) {
+async function mockDashboard(page: import('@playwright/test').Page, account: { layout?: unknown } = {}) {
   const payload = btoa(JSON.stringify({ sub: 'demo', exp: 4102444800 }));
   await page
     .context()
@@ -32,6 +32,10 @@ async function mockDashboard(page: import('@playwright/test').Page) {
     if (!['xhr', 'fetch', 'eventsource'].includes(req.resourceType())) return route.continue();
     const path = new URL(req.url()).pathname;
     let data: unknown = null;
+    if (path.endsWith('/portfolios/1/layout')) {
+      if (req.method() === 'PUT') account.layout = req.postDataJSON();
+      data = account.layout ?? null;
+    }
     if (path.endsWith('/trades/capture/text'))
       data = { draftId: 1, items: [{ ...transactions[0], qty: 2, lineNo: 1, rawName: '애플' }] };
     if (path.endsWith('/trades/capture/confirm')) {
@@ -247,8 +251,9 @@ test('모호한 입력은 매매 초안 대신 명령 검색을 요청하고 예
   expect(errors).toEqual([]);
 });
 
-test('카드 크기와 위치를 저장하고 기본 배치로 복원한다', async ({ page }) => {
-  const errors = await mockDashboard(page);
+test('계정에 저장한 카드 크기와 위치를 다른 기기에서 불러온다', async ({ page, browser }) => {
+  const account = {};
+  const errors = await mockDashboard(page, account);
   await page.setViewportSize({ width: 1650, height: 1100 });
   await page.goto('/?tab=portfolio');
   const card = page.locator('[data-card="trend"]');
@@ -269,10 +274,19 @@ test('카드 크기와 위치를 저장하고 기본 배치로 복원한다', as
   await drag('.card-grip', 220, 0);
   await expect.poll(async () => (await card.boundingBox())!.x).toBeGreaterThan(original.x + 100);
   await page.getByText('배치 저장', { exact: true }).click();
+  await expect(edit).toBeEnabled();
+  const other = await browser.newPage({ viewport: { width: 1650, height: 1100 } });
+  await mockDashboard(other, account);
+  await other.goto('/?tab=portfolio');
+  const synced = other.locator('[data-card="trend"]');
+  await expect(other.getByRole('button', { name: '배치 편집' })).toBeEnabled();
+  await expect.poll(async () => (await synced.boundingBox())!.width).toBeLessThan(original.width - 100);
+  await expect.poll(async () => (await synced.boundingBox())!.x).toBeGreaterThan(original.x + 100);
+  await other.close();
   await page.reload();
-  await expect(card).toBeVisible();
-  expect((await card.boundingBox())!.width).toBeLessThan(original.width - 100);
-  expect((await card.boundingBox())!.x).toBeGreaterThan(original.x + 100);
+  await expect(edit).toBeEnabled();
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeLessThan(original.width - 100);
+  await expect.poll(async () => (await card.boundingBox())!.x).toBeGreaterThan(original.x + 100);
   await edit.click();
   await page.getByText('기본 배치', { exact: true }).click();
   await page.getByText('배치 저장', { exact: true }).click();
@@ -284,4 +298,27 @@ test('카드 크기와 위치를 저장하고 기본 배치로 복원한다', as
   await page.getByRole('button', { name: '취소', exact: true }).click();
   await expect(page.locator('.card-grip')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('기존 브라우저 배치는 계정 설정이 없을 때 한 번만 가져온다', async ({ page }) => {
+  const account = {};
+  await mockDashboard(page, account);
+  await page.setViewportSize({ width: 1650, height: 1100 });
+  await page.addInitScript(() => {
+    const cards = ['summary', 'trend', 'allocation', 'stocks', 'history'].map((i, n) =>
+      ({ i, x: 0, y: n * 10, w: 12, h: 10 }));
+    localStorage.setItem('portfolio-layout:v1:1:12', JSON.stringify(cards));
+  });
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'PUT' && request.url().includes('/layout')) writes.push(request.url());
+  });
+  await page.goto('/?tab=portfolio');
+  const edit = page.getByRole('button', { name: '배치 편집' });
+  await expect(edit).toBeEnabled();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toContain('initial=true');
+  await page.reload();
+  await expect(edit).toBeEnabled();
+  expect(writes).toHaveLength(1);
 });

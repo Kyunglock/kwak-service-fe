@@ -322,3 +322,42 @@ test('기존 브라우저 배치는 계정 설정이 없을 때 한 번만 가�
   await expect(edit).toBeEnabled();
   expect(writes).toHaveLength(1);
 });
+
+test('숨긴 카드를 계정에 저장하고 다시 추가하거나 편집을 취소한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  await page.goto('/?tab=portfolio');
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const edit = page.getByRole('button', { name: '배치 편집' });
+  const trend = page.locator('[data-card="trend"]');
+  await edit.click();
+  await click('자산 추이 숨기기');
+  await expect(trend).toHaveCount(0);
+  await click('배치 저장');
+  await expect(edit).toBeEnabled();
+  await page.reload();
+  await expect(edit).toBeEnabled();
+  await expect(trend).toHaveCount(0);
+  await edit.click();
+  await click('자산 추이 추가');
+  await expect(trend).toBeVisible();
+  await click('취소');
+  await expect(trend).toHaveCount(0);
+  await edit.click();
+  for (const label of ['자산 요약', '자산 구성', '보유 종목', '매매 내역']) {
+    await click(label + ' 숨기기');
+  }
+  await click('배치 저장');
+  await expect(page.locator('[data-card]')).toHaveCount(0);
+  await edit.click();
+  await click('자산 추이 추가');
+  await click('배치 저장');
+  await expect(edit).toBeEnabled();
+  await page.reload();
+  await expect(edit).toBeEnabled();
+  await expect(page.locator('[data-card]')).toHaveCount(1);
+  await expect(trend).toBeVisible();
+  await edit.click();
+  await click('기본 배치');
+  await expect(page.locator('[data-card]')).toHaveCount(5);
+  expect(errors).toEqual([]);
+});

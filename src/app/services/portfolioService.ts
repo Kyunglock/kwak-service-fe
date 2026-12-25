@@ -59,7 +59,7 @@ export const getPortfolioDetail = (portfolioId: number) => {
 
 export type PortfolioLayout = {
   cols: number;
-  cards: { i: string; x: number; y: number; w: number; h: number }[];
+  cards: { i: string; x: number; y: number; w: number; h: number; hidden?: boolean }[];
 };
 
 export async function getPortfolioLayout(id: number): Promise<PortfolioLayout | null> {

@@ -20,6 +20,12 @@
 }
 .portfolio-tools button:hover { border-color: #3168e9; }
 .portfolio-tools .apply-layout { background: #255ee5; color: white; }
+.portfolio-tools.card-picker { justify-content: flex-start; gap: 8px; margin: 14px 0; }
+.card-picker strong { margin-right: 4px; }
+.card-picker button { border-radius: 20px; color: #52647b; border-style: dashed; }
+.card-picker button[aria-pressed=true] {
+  color: #184cb9; background: #ecf3ff; border: 1px solid #aecaff;
+}
 .holdings .portfolio-slot { display: flex; flex-direction: column; min-width: 0; }
 .portfolio-slot > .desk-panel {
   flex: 1;

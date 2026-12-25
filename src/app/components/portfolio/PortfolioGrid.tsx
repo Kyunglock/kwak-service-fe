@@ -1,7 +1,7 @@
 import { getPortfolioLayout, savePortfolioLayout, type PortfolioLayout } from '@/app/services/portfolioService';
 import { Children, useEffect, useRef, useState, type ReactNode } from 'react';
 import GridLayout, { type Layout } from 'react-grid-layout';
-import { GripHorizontal, PanelsTopLeft, RotateCcw } from 'lucide-react';
+import { Check, GripHorizontal, PanelsTopLeft, Plus, RotateCcw } from 'lucide-react';
 import 'react-grid-layout/css/styles.css';
 import './portfolioGrid.css';
 
@@ -25,11 +25,13 @@ function defaults(cols: number): Layout[] {
   }));
 }
 
-function pack(cols: number, layout: Layout[]): PortfolioLayout {
-  return { cols, cards: layout.map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) };
+type CardLayout = Layout & { hidden?: boolean };
+
+function pack(cols: number, layout: CardLayout[]): PortfolioLayout {
+  return { cols, cards: layout.map(({ i, x, y, w, h, hidden = false }) => ({ i, x, y, w, h, hidden })) };
 }
 
-function adapt(saved: PortfolioLayout, cols: number): Layout[] {
+function adapt(saved: PortfolioLayout, cols: number): CardLayout[] {
   const base = defaults(cols);
   if (saved.cols === cols) {
     return base.map(card => ({ ...card, ...saved.cards.find(c => c.i === card.i) }));
@@ -43,7 +45,7 @@ function adapt(saved: PortfolioLayout, cols: number): Layout[] {
     const h = card.i === 'summary' ? Math.max(card.h, spec.h) : card.h;
     const y = cols === 2 ? bottom : card.y;
     bottom = y + h;
-    return { ...spec, x, y, w, h };
+    return { ...spec, x, y, w, h, hidden: card.hidden };
   });
 }
 
@@ -62,12 +64,18 @@ function legacy(id: number, cols: number) {
 type GridProps = { children: ReactNode; width: number; cols: number; portfolioId: number };
 
 function Cards({ children, width, cols, portfolioId }: GridProps) {
-  const [layout, setLayout] = useState(() => defaults(cols));
-  const [draft, setDraft] = useState<Layout[] | null>(null);
+  const [layout, setLayout] = useState<CardLayout[]>(() => defaults(cols));
+  const [draft, setDraft] = useState<CardLayout[] | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'loadError' | 'saveError'>('loading');
   const [retry, setRetry] = useState(0);
   const editing = draft !== null;
   const saving = status === 'saving';
+  const visible = (draft ?? layout).filter(card => !card.hidden);
+  const shown = new Set(visible.map(card => card.i));
+
+  function updatePositions(next: Layout[]) {
+    setDraft(current => current?.map(card => next.find(item => item.i === card.i) ?? card) ?? null);
+  }
 
   useEffect(() => {
     let active = true;
@@ -109,13 +117,26 @@ function Cards({ children, width, cols, portfolioId }: GridProps) {
         <button className="apply-layout" disabled={saving} onClick={save}>{saving ? "저장 중…" : "배치 저장"}</button>
       </> : <button disabled={status !== "ready"} onClick={() => setDraft(layout)}><PanelsTopLeft size={15} />배치 편집</button>}
     </div>
+    {draft && <div className="portfolio-tools card-picker" role="group" aria-label="카드 표시 설정">
+      <strong>표시할 카드</strong>
+      {ids.map((id, index) => (
+        <button key={id} disabled={saving} aria-pressed={shown.has(id)}
+          aria-label={labels[index] + (shown.has(id) ? ' 숨기기' : ' 추가')}
+          onClick={() => setDraft(draft.map(card => card.i === id ? { ...card, hidden: !card.hidden } : card))}>
+          {shown.has(id) ? <Check size={15} /> : <Plus size={15} />}{labels[index]}
+        </button>
+      ))}
+    </div>}
+    {!visible.length && <p className="desk-panel text-center text-sm text-muted-foreground">
+      {editing ? '위에서 추가할 카드를 선택하세요.' : '모든 카드가 숨겨져 있습니다. 배치 편집에서 카드를 추가하세요.'}
+    </p>}
     {status === 'loadError' && <p role="alert">계정 배치를 불러오지 못했습니다. <button onClick={() => setRetry(n => n + 1)}>다시 시도</button></p>}
     {status === 'saveError' && <p role="alert">저장하지 못했습니다. 배치 저장을 다시 눌러 주세요.</p>}
     {width > 0 && <GridLayout width={width} cols={cols} rowHeight={20} margin={[12, 12]}
-      containerPadding={[0, 0]} layout={draft ?? layout}
+      containerPadding={[0, 0]} layout={visible}
       isDraggable={editing && !saving} isResizable={editing && !saving} draggableHandle=".card-grip"
-      onDragStop={next => setDraft(next)} onResizeStop={next => setDraft(next)}>
-      {Children.toArray(children).map((child, i) => (
+      onDragStop={updatePositions} onResizeStop={updatePositions}>
+      {Children.toArray(children).map((child, i) => shown.has(ids[i]) && (
         <div key={ids[i]} data-card={ids[i]} className="portfolio-slot">
           {editing && <div className="card-grip"><GripHorizontal size={16} />{labels[i]}</div>}
           {child}

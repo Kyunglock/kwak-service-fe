@@ -1,0 +1,59 @@
+.mini-book {
+  container-type: inline-size;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  padding-bottom: 18px;
+}
+.mini-book small, .mini-book .mini-data small {
+  color: #63738a;
+  font-size: 12px;
+  font-weight: 400;
+}
+.mini-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.mini-total { display: block; font-size: clamp(24px, 6cqi, 32px); letter-spacing: -.035em; }
+.mini-pnl { color: #63738a; font-size: 13px; }
+.mini-pnl b { margin-left: 6px; }
+.mini-preview, .mini-book .mini-buy {
+  background: #eef5ff;
+  border-radius: 10px;
+  box-shadow: inset 3px 0 #3168e9;
+}
+.mini-preview { padding: 12px 14px; margin: 16px 0; }
+.mini-preview p, .mini-book em { color: #2256be; font-weight: 600; }
+.mini-preview p { font-size: 12px; font-weight: 600; }
+.mini-preview .mini-line { margin-top: 5px; }
+.mini-mix {
+  display: grid;
+  grid-template-columns: min(38%, 148px) 1fr;
+  align-items: center;
+  gap: 8%;
+  padding: 18px 4%;
+  margin: 16px 0;
+  background: #f7f9fc;
+  border-radius: 12px;
+}
+.mini-ring { aspect-ratio: 1; border-radius: 50%; padding: 12%; }
+.mini-ring div {
+  height: 100%; background: #f7f9fc; border-radius: 50%;
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+}
+.mini-mix .mini-line { font-size: 13px; line-height: 2; }
+.mini-book i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
+.mini-book ul { margin: 10px 0; }
+.mini-book li { padding: 13px 12px; border-top: 1px solid var(--border); }
+.mini-book em { font-size: 11px; font-style: normal; margin-left: 7px; }
+.mini-data { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 9px; overflow-wrap: anywhere; }
+.mini-data small { display: block; margin-bottom: 2px; }
+.mini-data > :last-child { text-align: right; }
+@container (max-width: 440px) {
+  .mini-data { grid-template-columns: repeat(2, 1fr); }
+  .mini-data > :nth-child(even) { text-align: right; }
+  .mini-mix { gap: 5%; }
+}

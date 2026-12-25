@@ -37,7 +37,7 @@ async function mockDashboard(page: import('@playwright/test').Page) {
     if (path.endsWith('/trades/capture/confirm')) {
       positions[0].holdQty += 2;
       positions[0].buyAmount += 160;
-      data = { savedCount: 1, failedCount: 0 };
+      data = { savedCount: 1, failedCount: 0, results: [{ saved: true, stockCd: "AAPL" }] };
     }
     if (path.endsWith('/users/me')) data = { nickname: '테스트' };
     if (path.endsWith('/portfolios')) data = portfolios;
@@ -76,7 +76,7 @@ async function mockDashboard(page: import('@playwright/test').Page) {
   });
   return errors;
 }
-test('매수 초안 옆에 현재 보유량을 표시하고 저장 후 갱신한다', async ({ page }) => {
+test('초안에서는 예상 평단가만 표시하고 저장하면 보유 종목을 연다', async ({ page }) => {
   const errors = await mockDashboard(page);
   await page.goto('/?tab=assistant');
   await expect(page.getByLabel('분석 대상').locator('option[value="AAPL"]')).toHaveCount(1);
@@ -84,26 +84,20 @@ test('매수 초안 옆에 현재 보유량을 표시하고 저장 후 갱신한
   await input.fill('애플 2주 매수 단가 80달러');
   await input.press('Enter');
   const apple = page.getByLabel('현재 보유 종목').locator('li').filter({ hasText: 'AAPL' });
-  await expect(apple).toContainText('10주');
-  await expect(apple).toContainText('매수 예정');
-  await expect(page.getByLabel('현재 보유 종목').locator('li').first()).toContainText('AAPL');
-  await expect(page.locator('.mini-total')).toHaveText('$7,210.00');
-  await expect(page.locator('.mini-ring')).toContainText('7종목');
   await expect(page.locator('.mini-preview')).toContainText('12주');
   const price = page.getByRole('spinbutton').last();
   await price.fill('110');
   await expect(page.locator('.mini-preview')).toContainText('$85.00');
-  await expect(page.locator('.mini-total')).toHaveText('$7,210.00');
+  await expect(page.locator('.mini-book')).toHaveCount(0);
   await price.fill('80');
   await page.setViewportSize({ width: 375, height: 740 });
-  await page.locator('.ai-mobile-switch button').last().click();
-  await expect(page.locator('.mini-preview')).toBeVisible();
-  expect(await page.locator('.mini-book').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await expect(apple).toContainText(/평단가 (?:US)?\$80\.00/);
-  await expect(apple).toContainText('+25.00%');
   await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.locator('.mini-book')).toBeVisible();
+  await expect(page.locator('.mini-ring')).toContainText('7종목');
+  await expect(page.getByLabel('현재 보유 종목').locator('li').first()).toContainText('AAPL');
   await expect(apple).toContainText('12주');
+  await expect(apple).toContainText(/평단가 (?:US)?\$80\.00/);
+  expect(await page.locator('.mini-book').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(page.locator('.mini-preview')).toHaveCount(0);
   await expect(page.locator('.mini-total')).toHaveText('$7,410.00');
   await expect(apple).toContainText('+25.00%');

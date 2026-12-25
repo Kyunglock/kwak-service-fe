@@ -13,14 +13,14 @@ const percent = (gain: number, cost: number) =>
 
 type Props = {
   holdings: PortfolioItemResponse[];
-  buys: TradeConfirmItem[];
+  savedCodes: string[];
   prices?: Record<string, StockPrice>;
 };
 
-export function MiniPortfolio({ holdings, buys, prices }: Props) {
-  const { convert, currency } = useCurrency();
+export function BuyPreview({ holdings, buys }: { holdings: PortfolioItemResponse[]; buys: TradeConfirmItem[] }) {
   const orders = new Map<string, { code: string; unit: string; count: number; amount: number }>();
   for (const item of buys) {
+    if (item.transType !== "BUY") continue;
     const code = item.stockCd;
     const unit = item.currency || holdings.find(p => p.stockCd === code)?.currency || "USD";
     const key = unit + code;
@@ -30,6 +30,26 @@ export function MiniPortfolio({ holdings, buys, prices }: Props) {
     orders.set(key, order);
   }
 
+  const preview = Array.from(orders, ([key, order]) => {
+    const p = holdings.find(row => row.currency + row.stockCd === key);
+    const count = (p?.holdQty ?? 0) + order.count;
+    const avg = ((p?.buyAmount ?? 0) + order.amount) / count;
+    return (
+      <div className="mini-line" key={key}>
+        <strong>{order.code} · {qty(count)}</strong>
+        <span>{p ? money(p.buyPrice, order.unit) : "신규"} → <b>{money(avg, order.unit)}</b></span>
+      </div>
+    );
+  });
+  return preview.length ? (
+    <div className="mini-preview" aria-live="polite">
+      <p>매수 후 예상 평단가 · 저장 전</p>{preview}
+    </div>
+  ) : null;
+}
+
+export function MiniPortfolio({ holdings, savedCodes, prices }: Props) {
+  const { convert, currency } = useCurrency();
   const rows = holdings.map(p => {
     const live = prices?.[p.stockCd]?.currentPrice;
     const price = live ?? p.closePrice;
@@ -52,17 +72,6 @@ export function MiniPortfolio({ holdings, buys, prices }: Props) {
     end += total ? 100 * s.value / total : 0;
     return colors[i] + " " + start + "% " + end + "%";
   });
-  const preview = Array.from(orders, ([key, order]) => {
-    const p = rows.find(row => row.key === key);
-    const count = (p?.holdQty ?? 0) + order.count;
-    const avg = ((p?.buyAmount ?? 0) + order.amount) / count;
-    return (
-      <div className="mini-line" key={key}>
-        <strong>{order.code} · {qty(count)}</strong>
-        <span>{p ? money(p.buyPrice, order.unit) : "신규"} → <b>{money(avg, order.unit)}</b></span>
-      </div>
-    );
-  });
   return (
     <div className="mini-book">
       {rows.length > 0 && <>
@@ -72,9 +81,6 @@ export function MiniPortfolio({ holdings, buys, prices }: Props) {
           {gain > 0 ? "+" : ""}{money(gain, currency)} · {percent(gain, cost)}
         </b></div>
       </>}
-      {preview.length > 0 && <div className="mini-preview" aria-live="polite">
-        <p>매수 후 예상 평단가 · 저장 전</p>{preview}
-      </div>}
       {total > 0 && <div className="mini-mix" aria-label="평가금액 기준 투자 비중">
         <div className="mini-ring" style={{ background: "conic-gradient(" + stops.join(",") + ")" }}>
           <div><b>{rows.length}종목</b><small>투자 비중</small></div>
@@ -88,15 +94,15 @@ export function MiniPortfolio({ holdings, buys, prices }: Props) {
         <div className="mini-line"><strong>보유 종목 {rows.length}</strong><small>거래 통화 기준</small></div>
         <ul aria-label="현재 보유 종목">
           {rows.map((p, i) => ({ ...p, color: colors[Math.min(i, 4)] }))
-            .sort((a, b) => Number(orders.has(b.key)) - Number(orders.has(a.key)))
+            .sort((a, b) => Number(savedCodes.includes(b.stockCd)) - Number(savedCodes.includes(a.stockCd)))
             .map(p => {
             const name = p.stockNmKo || p.stockNm || p.stockCd;
-            const buying = orders.has(p.key);
-            return <li key={p.key} className={buying ? "mini-buy" : undefined}>
+            const recent = savedCodes.includes(p.stockCd);
+            return <li key={p.key} className={recent ? "mini-buy" : undefined}>
               <div className="mini-line">
                 <strong><i style={{ background: p.color }} />{name}
                   {name !== p.stockCd && <small> {p.stockCd}</small>}
-                  {buying && <em>매수 예정</em>}
+                  {recent && <em>저장 완료</em>}
                 </strong>
                 <b>{qty(p.holdQty)}</b>
               </div>

@@ -400,3 +400,46 @@ test('기존 배치에 배당 카드 두 개를 추가하고 월별 지급 내�
   await expect(monthly).toContainText('$10.00');
   expect(errors).toEqual([]);
 });
+
+test('새 대화와 검색, 새로고침 후 이어 쓰기, 대화 삭제', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  const turns: { id: string; question: string; answer: string }[] = [];
+  await page.route('**/api/v1/qa/ask', route =>
+    route.fulfill({ json: { success: true, data: { answer: '미국 증시 요약입니다.' } } }));
+  await page.route('**/api/v1/qa/conversations**', async route => {
+    const request = route.request();
+    const id = request.url().split('/').pop()!;
+    if (request.method() === 'POST') turns.push({ id, ...request.postDataJSON() });
+    if (request.method() === 'DELETE') turns.splice(0);
+    const data = id === 'conversations'
+      ? [...turns].reverse().map(row => ({ ...row, timestamp: Date.now() }))
+      : turns.filter(row => row.id === id);
+    await route.fulfill({ json: { success: true, data } });
+  });
+  await page.goto('/?tab=assistant');
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const ask = async (question: string) => {
+    await page.getByLabel('메시지 입력').fill(question);
+    await page.getByLabel('메시지 입력').press('Enter');
+  };
+  await ask('어제 미장어땠어?');
+  await expect(page.getByText('미국 증시 요약입니다.')).toBeVisible();
+  await ask('배당 분석해줘');
+  await expect.poll(() => turns.length).toBe(2);
+  await click('새 대화');
+  await expect(page.getByText('미국 증시 요약입니다.')).toHaveCount(0);
+  await page.reload();
+  await click('대화 기록');
+  await page.getByLabel('질문 검색').fill('배당');
+  await page.getByRole('button', { name: /질문 2개/ }).click();
+  await expect(page.getByText('미국 증시 요약입니다.')).toBeVisible();
+  await expect(page.getByText('배당 분석 다시 보기 →')).toBeVisible();
+  await ask('어제 미장어땠어?');
+  await expect.poll(() => turns.length).toBe(3);
+  expect(new Set(turns.map(row => row.id)).size).toBe(1);
+  await click('대화 기록');
+  page.once('dialog', dialog => dialog.accept());
+  await click('어제 미장어땠어? 대화 삭제');
+  await expect(page.getByText('저장된 대화가 없습니다.')).toBeVisible();
+  expect(errors).toEqual([]);
+});

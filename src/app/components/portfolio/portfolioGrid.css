@@ -1,0 +1,59 @@
+.holdings[data-editing] { display: block; }
+.portfolio-tools, .portfolio-tools button, .card-grip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.portfolio-tools {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.portfolio-tools span { margin-right: auto; color: var(--muted-foreground); }
+.portfolio-tools button {
+  border: 1px solid var(--border);
+  padding: 7px 12px;
+  border-radius: 7px;
+  background: white;
+  font-weight: 500;
+}
+.portfolio-tools button:hover { border-color: #3168e9; }
+.portfolio-tools .apply-layout { background: #255ee5; color: white; }
+.holdings .portfolio-slot { display: flex; flex-direction: column; min-width: 0; }
+.portfolio-slot > .desk-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  max-height: none;
+}
+.portfolio-slot > .totals {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  align-content: center;
+  align-content: safe center;
+  overflow-wrap: anywhere;
+}
+.portfolio-slot > .trend-card { display: flex; flex-direction: column; }
+.portfolio-slot > .desk-panel > .flex.justify-between { flex-wrap: wrap; }
+.card-grip {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background: #eaf1ff;
+  color: #214eac;
+  padding: 7px 12px;
+  border-radius: 8px 8px 0 0;
+  font-weight: 600;
+}
+.card-grip:active { cursor: grabbing; }
+.card-grip + .desk-panel { border-radius: 0 0 8px 8px; }
+.holdings[data-editing=true] .portfolio-slot { outline: 1px solid #96b6ff; border-radius: 8px; }
+.holdings .react-grid-item > .react-resizable-handle {
+  width: 32px; height: 32px; touch-action: none;
+  background: #eaf1ff; border-radius: 12px 0 8px;
+  z-index: 2;
+}
+.holdings .react-grid-item > .react-resizable-handle::after {
+  border-color: #255ee5; width: 11px; height: 11px; bottom: 7px; right: 7px;
+}
+.holdings .react-grid-item.react-grid-placeholder { background: #3168e9; border-radius: 8px; }

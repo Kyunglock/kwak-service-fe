@@ -2,10 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { PortfolioItemResponse, TransactionResponse, StockPrice } from '@/app/types';
 import api from '@/app/utils/apiClient';
 import { useCurrency } from '@/app/contexts/CurrencyContext';
+import { PortfolioGrid } from './PortfolioGrid';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from 'recharts';
 
 type Point = { date: string; close: number; stockCd: string };
 type Props = {
+  portfolioId: number;
   positions: PortfolioItemResponse[];
   transactions: TransactionResponse[];
   stockPrices?: Record<string, StockPrice>;
@@ -32,7 +34,7 @@ function Spark({ values }: { values: number[] }) {
     </svg>
   );
 }
-export function HoldingsDesk({ positions, transactions, stockPrices, children }: Props) {
+export function HoldingsDesk({ portfolioId, positions, transactions, stockPrices, children }: Props) {
   const { convert, currency } = useCurrency();
   const fmt = (v: number) =>
     v.toLocaleString(currency === 'USD' ? 'en-US' : 'ko-KR', { style: 'currency', currency });
@@ -154,7 +156,7 @@ export function HoldingsDesk({ positions, transactions, stockPrices, children }:
     return series.length < 2 ? (
       <p className="text-sm text-muted-foreground py-16 text-center">{status}</p>
     ) : (
-      <ResponsiveContainer width="100%" height={205}>
+      <ResponsiveContainer width="100%" height="100%" minHeight={140}>
         <AreaChart data={series} margin={{ right: 10, top: 15 }}>
           <CartesianGrid vertical={false} strokeDasharray="4 5" stroke="#d9e4f3" />
           <XAxis
@@ -193,7 +195,7 @@ export function HoldingsDesk({ positions, transactions, stockPrices, children }:
     </div>
   );
   return (
-    <div className="holdings">
+    <PortfolioGrid portfolioId={portfolioId}>
       <div className="desk-panel totals">
         {[
           ['총 평가금액', fmt(total)],
@@ -214,14 +216,14 @@ export function HoldingsDesk({ positions, transactions, stockPrices, children }:
           </div>
         ))}
       </div>
-      <section className="desk-panel">
+      <section className="desk-panel trend-card">
         <div className="flex justify-between items-center">
           <h3>
             자산 추이 <small>종가 기준</small>
           </h3>
           {period(months, setMonths)}
         </div>
-        {chart(trend)}
+        <div className="min-h-0 flex-1">{chart(trend)}</div>
       </section>
       <section className="desk-panel">
         <div className="flex justify-between items-center">
@@ -240,7 +242,7 @@ export function HoldingsDesk({ positions, transactions, stockPrices, children }:
             <i key={key} style={{ background: palette[i % 6], flex: v }} />
           ))}
         </div>
-        <div className="max-h-40 overflow-auto">
+        <div>
           {parts.map(([key, v], i) => (
             <div key={key} className="flex items-center gap-2 text-sm py-2 border-b">
               <i className="size-2 rounded-sm" style={{ background: palette[i % 6] }} />
@@ -334,11 +336,11 @@ export function HoldingsDesk({ positions, transactions, stockPrices, children }:
               </small>
             </h3>
             {period(detailMonths, setDetailMonths)}
-            {chart(
+            <div className="h-[205px]">{chart(
               (byCode.get(selected) || [])
                 .filter((p) => p.date >= detailStart)
                 .map((p) => ({ date: p.date, value: convert(p.close, item.currency) })),
-            )}
+            )}</div>
             <p>
               평가금액 {fmt(item.value)} · 비중 {item.weight.toFixed(1)}%
             </p>
@@ -355,6 +357,6 @@ export function HoldingsDesk({ positions, transactions, stockPrices, children }:
           </>
         )}
       </section>
-    </div>
+    </PortfolioGrid>
   );
 }

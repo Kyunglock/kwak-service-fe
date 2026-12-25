@@ -5,23 +5,28 @@ import { Check, GripHorizontal, PanelsTopLeft, Plus, RotateCcw } from 'lucide-re
 import 'react-grid-layout/css/styles.css';
 import './portfolioGrid.css';
 
-const labels = ['자산 요약', '자산 추이', '자산 구성', '보유 종목', '매매 내역'];
-const ids = ['summary', 'trend', 'allocation', 'stocks', 'history'];
+const labels = ['자산 요약', '자산 추이', '자산 구성', '보유 종목', '매매 내역', '배당금', '월별 배당 내역'];
+const originalIds = ['summary', 'trend', 'allocation', 'stocks', 'history'];
+const ids = [...originalIds, 'dividends', 'monthlyDividends'];
 
-function defaults(cols: number): Layout[] {
+function defaults(cols: number): CardLayout[] {
   const wide = cols === 12;
   const summary = wide ? 4 : cols === 6 ? 6 : 10;
   const split = wide ? 8 : cols;
   const bottom = summary + (wide ? 10 : 20);
+  const income = bottom + (wide ? 16 : 32);
   const sizes = [
     [0, 0, cols, summary],
     [0, summary, split, 10],
     [wide ? split : 0, wide ? summary : summary + 10, wide ? 4 : cols, 10],
     [0, bottom, split, 16],
     [wide ? split : 0, wide ? bottom : bottom + 16, wide ? 4 : cols, 16],
+    [0, income, wide ? 4 : cols, 13],
+    [wide ? 4 : 0, wide ? income : income + 13, split, 13],
   ];
   return sizes.map(([x, y, w, h], i) => ({
-    i: ids[i], x, y, w, h, minW: cols === 2 ? 1 : 3, minH: i === 0 ? 3 : 6,
+    i: ids[i], x, y, w, h, hidden: i >= originalIds.length,
+    minW: cols === 2 ? 1 : 3, minH: i === 0 ? 3 : 6,
   }));
 }
 
@@ -38,7 +43,8 @@ function adapt(saved: PortfolioLayout, cols: number): CardLayout[] {
   }
   // Preserve reading order when a narrower grid cannot fit adjacent cards.
   let bottom = 0;
-  return [...saved.cards].sort((a, b) => a.y - b.y || a.x - b.x).map(card => {
+  const cards = defaults(saved.cols).map(spec => ({ ...spec, ...saved.cards.find(c => c.i === spec.i) }));
+  return cards.sort((a, b) => a.y - b.y || a.x - b.x).map(card => {
     const spec = base.find(c => c.i === card.i)!;
     const w = cols === 2 ? cols : Math.min(cols, Math.max(spec.minW!, Math.round(card.w * cols / saved.cols)));
     const x = Math.min(cols - w, Math.round(card.x * cols / saved.cols));
@@ -53,7 +59,7 @@ function legacy(id: number, cols: number) {
   for (const size of new Set([cols, 12, 6, 2])) {
     try {
       const rows = JSON.parse(localStorage.getItem('portfolio-layout:v1:' + id + ':' + size) || 'null');
-      if (Array.isArray(rows) && rows.length === ids.length && ids.every(i => rows.some(c => c.i === i))) {
+      if (Array.isArray(rows) && rows.length === originalIds.length && originalIds.every(i => rows.some(c => c.i === i))) {
         return pack(size, rows);
       }
     } catch { /* Storage may be unavailable. */ }

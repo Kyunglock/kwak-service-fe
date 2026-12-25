@@ -1,4 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { dividendLoader } from '@/app/services/dividendService';
+import { DividendCard } from './DividendCard';
 import type { PortfolioItemResponse, TransactionResponse, StockPrice } from '@/app/types';
 import api from '@/app/utils/apiClient';
 import { useCurrency } from '@/app/contexts/CurrencyContext';
@@ -35,6 +37,7 @@ function Spark({ values }: { values: number[] }) {
   );
 }
 export function HoldingsDesk({ portfolioId, positions, transactions, stockPrices, children }: Props) {
+  const loadDividends = useMemo(() => dividendLoader(portfolioId), [portfolioId]);
   const { convert, currency } = useCurrency();
   const fmt = (v: number) =>
     v.toLocaleString(currency === 'USD' ? 'en-US' : 'ko-KR', { style: 'currency', currency });
@@ -357,6 +360,8 @@ export function HoldingsDesk({ portfolioId, positions, transactions, stockPrices
           </>
         )}
       </section>
+      <DividendCard positions={positions} load={loadDividends} />
+      <DividendCard positions={positions} load={loadDividends} monthly />
     </PortfolioGrid>
   );
 }

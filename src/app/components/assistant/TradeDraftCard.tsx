@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { BuyPreview } from "./MiniPortfolio";
 import { Input } from "@/app/components/ui/form/input";
 import { Label } from "@/app/components/ui/form/label";
 import { AlertTriangle, Check, Loader2, Trash2 } from "lucide-react";
 import type {
+  PortfolioItemResponse,
   TradeConfirmItem,
   TradeConfirmResponse,
   TradeDraftItem,
@@ -67,10 +69,10 @@ interface TradeDraftCardProps {
   draft: TradeDraftResponse;
   /** 저장이 끝나면 대화에 결과 메시지를 붙이기 위해 호출된다. */
   onSaved: (result: TradeConfirmResponse) => void;
-  onPreview: (items: TradeConfirmItem[]) => void;
+  holdings: PortfolioItemResponse[];
 }
 
-export function TradeDraftCard({ draft, onSaved, onPreview }: TradeDraftCardProps) {
+export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps) {
   const [rows, setRows] = useState<EditableRow[]>(() => draft.items.map(toRow));
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
@@ -95,9 +97,6 @@ export function TradeDraftCard({ draft, onSaved, onPreview }: TradeDraftCardProp
       })), [rows]);
   const validCount = items.length;
 
-  useEffect(() => {
-    onPreview(done ? [] : items.filter((item) => item.transType === "BUY"));
-  }, [items, done, onPreview]);
 
   const handleSave = async () => {
     if (items.length === 0) {
@@ -293,6 +292,7 @@ export function TradeDraftCard({ draft, onSaved, onPreview }: TradeDraftCardProp
         })}
       </div>
 
+      <BuyPreview holdings={holdings} buys={items} />
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <div className="flex items-center justify-end gap-3">

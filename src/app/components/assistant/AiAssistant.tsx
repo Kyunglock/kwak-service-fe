@@ -14,7 +14,7 @@ import { askMarketQuestion } from "@/app/services/marketQuestionService";
 import { SUPPORTED_QUESTIONS_GUIDE, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 import { MiniPortfolio } from "./MiniPortfolio";
-import type { StockPrice, TradeConfirmItem } from "@/app/types";
+import type { StockPrice } from "@/app/types";
 
 /** 서버 상한(4MB)과 맞춘다 — 올리기 전에 걸러 왕복을 줄인다. */
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -53,7 +53,7 @@ let messageSeq = 0;
 const nextId = () => `m${++messageSeq}`;
 
 export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, StockPrice> }) {
-  const [buys, setBuys] = useState<TradeConfirmItem[]>([]);
+  const [savedCodes, setSavedCodes] = useState<string[]>([]);
   const [portfolios, setPortfolios] = useState<PortfolioResponse[]>([]);
   const [portfolioId, setPortfolioId] = useState<number>(0);
   const [portfolioLoaded, setPortfolioLoaded] = useState(false);
@@ -271,10 +271,6 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
         ? await captureTradeImage(portfolioId, file)
         : await captureTradeText(portfolioId, text);
       const draft = res.data.data;
-      if (draft.items.some((item) => item.transType === "BUY")) {
-        openPanel("보유 종목", false);
-        refresh((n) => n + 1);
-      }
 
       if (draft.items.length === 0) {
         // 질문 트리거엔 안 걸렸지만 질문처럼 보이는 문장이면 "매매 내역을 찾지 못했다"
@@ -309,7 +305,12 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
   };
 
   const handleSaved = (result: TradeConfirmResponse) => {
-    refresh((n) => n + 1);
+    if (result.savedCount > 0) {
+      setSavedCodes(result.results.filter(r => r.saved).map(r => r.stockCd));
+      setStockStatus("loading");
+      refresh((n) => n + 1);
+      openPanel("보유 종목", result.failedCount === 0);
+    }
     push({
       id: nextId(),
       role: "assistant",
@@ -348,7 +349,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
           setShowResults(false);
           setFollowUp(null);
           setMessages([]);
-          setBuys([]);
+          setSavedCodes([]);
         }}
       >
         {portfolios.map((p) => (
@@ -546,7 +547,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
                     {m.kind === "text" && m.sources && m.sources.length > 0 && (
                       <SourceList sources={m.sources} />
                     )}
-                    {m.kind === "draft" && <TradeDraftCard draft={m.draft} onSaved={handleSaved} onPreview={setBuys} />}
+                    {m.kind === "draft" && <TradeDraftCard draft={m.draft} onSaved={handleSaved} holdings={holdings} />}
                   </div>
                 ),
               )}
@@ -601,7 +602,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
           ) : stockStatus === "error" ? (
             <button onClick={() => refresh((n) => n + 1)}>보유 종목 다시 불러오기</button>
           ) : (
-            <MiniPortfolio holdings={holdings} buys={buys} prices={stockPrices} />
+            <MiniPortfolio holdings={holdings} savedCodes={savedCodes} prices={stockPrices} />
           )}
         </section>
       )}

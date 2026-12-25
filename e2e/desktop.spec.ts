@@ -446,3 +446,25 @@ test('새 대화와 검색, 새로고침 후 이어 쓰기, 대화 삭제', asyn
   await expect(page.getByText('저장된 대화가 없습니다.')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('포트폴리오 비교 후 QQQ와 매수일별 후속 질문을 이어간다', async ({ page }) => {
+  await mockDashboard(page);
+  await page.route('**/history/batch?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const code = params.get('codes');
+    if (code !== 'SPY' && code !== 'QQQ') return route.fallback();
+    expect(params.get('years')).toBe('20');
+    return route.fulfill({ json: { data: [
+      { stockCd: code, date: '2025-01-02', close: 100 },
+      { stockCd: code, date: '2025-02-03', close: code === 'SPY' ? 110 : 120 },
+    ] } });
+  });
+  await page.goto('/?tab=assistant');
+  await expect(page.getByLabel('기록할 포트폴리오')).toBeVisible();
+  await page.getByRole('button', { name: 'S&P500과 비교' }).click();
+  await expect(page.getByText('SPY 평가액 $6,160.00')).toBeVisible();
+  await page.getByRole('button', { name: '그럼 QQQ는?' }).click();
+  await expect(page.getByText('QQQ 평가액 $6,720.00')).toBeVisible();
+  await page.getByRole('button', { name: '매수일별로 보여줘' }).click();
+  await expect(page.getByText('AAPL → QQQ $800.00 → $960.00')).toBeVisible();
+});

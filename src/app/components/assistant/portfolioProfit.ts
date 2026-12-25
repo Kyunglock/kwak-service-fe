@@ -10,7 +10,22 @@ import {
 } from "./portfolioReview";
 
 export type Rates = Record<string, { KRW: number }>;
-export function profitAnswer(
+export function exchangeTable(rates: Rates, today: string) {
+  const days = Object.keys(rates)
+    .filter((d) => d <= today && rates[d].KRW > 0)
+    .sort()
+    .reverse();
+  const rate = (day: string) => {
+    const d = days.find((x) => x <= day);
+    return d && Date.parse(day) - Date.parse(d) <= 7 * 86400000
+      ? rates[d].KRW
+      : NaN;
+  };
+  return { rate, days, spot: rates[days[0]]?.KRW };
+}
+export const onlyFx = (text:string) => /환(?:차익|차손|손익|차손익)만/.test(text.replace(/\s/g, ""));
+
+export function profitSummary(
   text: string,
   trades: Trade[],
   prices: Point[],
@@ -18,17 +33,9 @@ export function profitAnswer(
   today: string,
   rates: Rates,
 ) {
-  const days = Object.keys(rates)
-    .filter((d) => d <= today && rates[d].KRW > 0)
-    .sort()
-    .reverse();
-  const spot = rates[days[0]]?.KRW;
-  const rate = (day: string) => {
-    const d = days.find((x) => x <= day);
-    return d && Date.parse(day) - Date.parse(d) <= 7 * 86400000
-      ? rates[d].KRW
-      : NaN;
-  };
+  const domestic = trades[0]?.currency === "KRW";
+  const money = domestic ? won : usd;
+  const { days, spot, rate } = exchangeTable(rates, today);
   const missing: string[] = [];
   let unknown = 0;
   const rows = [...new Set(trades.map((t) => t.stockCd))].flatMap((code) => {
@@ -47,12 +54,14 @@ export function profitAnswer(
     const stock =
       qty * (close?.close ?? 0) - sum(tx, (t) => signed(t) * t.price);
     const fees = sum(tx, (t) => Number(t.fee || 0) + Number(t.tax || 0));
-    const fx = sum(
-      tx,
-      (t) =>
-        (signed(t) * t.price + Number(t.fee || 0) + Number(t.tax || 0)) *
-        (spot - rate(date(t))),
-    );
+    const fx = domestic
+      ? 0
+      : sum(
+          tx,
+          (t) =>
+            (signed(t) * t.price + Number(t.fee || 0) + Number(t.tax || 0)) *
+            (spot - rate(date(t))),
+        );
     let dividend = 0,
       divWon = 0;
     for (const d of divs.filter(
@@ -78,42 +87,80 @@ export function profitAnswer(
         fx,
         dividend,
         net: stock - fees + dividend,
-        krw: (stock - fees) * spot + fx + divWon,
+        krw: domestic
+          ? stock - fees + dividend
+          : (stock - fees) * spot + fx + divWon,
       },
     ];
   });
   if (!rows.length)
-    return (
-      "보유 수량이나 종가가 부족해 계산하지 못했어요. " + missing.join(", ")
-    );
+    return {
+      answer:
+        "보유 수량이나 종가가 부족해 계산하지 못했어요. " + missing.join(", "),
+    };
   const total = sum(rows, (r) => r.krw);
-  const valid = Number.isFinite(total) && Number.isFinite(rate(today));
+  const valid =
+    domestic || (Number.isFinite(total) && Number.isFinite(rate(today)));
+  const fxValid =
+    !domestic &&
+    Number.isFinite(rate(today)) &&
+    rows.every((r) => Number.isFinite(r.fx));
   const fx =
-    "매매 환차손익 " + (valid ? won(sum(rows, (r) => r.fx)) : "계산 불가");
+    "매매 환차손익 " + (fxValid ? won(sum(rows, (r) => r.fx)) : "계산 불가");
+  const omitted = missing.length ? "계산 제외 · " + missing.join(", ") : "";
+  if (onlyFx(text)) {
+    if (domestic)
+      return { answer: "원화 종목은 매매 환차손익 계산에서 제외했어요." };
+    return {
+      answer: [
+        fx,
+        ...(fxValid
+          ? rows.map((r) => r.code + "  " + won(r.fx))
+          : ["거래일 또는 최근 환율이 부족해요."]),
+        omitted,
+        fxValid
+          ? "거래일 환율과 " +
+            days[0] +
+            " 기준 환율(" +
+            spot +
+            "원)로 추정했어요."
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    };
+  }
   const lines = [
-    /환차익만/.test(text)
-      ? fx
-      : "누적 손익 추정 " +
-        (valid ? won(total) : usd(sum(rows, (r) => r.net)) + " (환율 제외)"),
+    "누적 손익 추정 " +
+      (valid ? won(total) : money(sum(rows, (r) => r.net)) + " (환율 제외)"),
     "매매·평가손익 " +
-      usd(sum(rows, (r) => r.stock)) +
-      " + 세전 배당 " +
-      usd(sum(rows, (r) => r.dividend)) +
-      " − 기록된 비용·세금 " +
-      usd(sum(rows, (r) => r.fees)),
-    /환차익만/.test(text) ? "" : fx,
+      money(sum(rows, (r) => r.stock)) +
+      "\n세전 배당 " +
+      money(sum(rows, (r) => r.dividend)) +
+      "\n수수료·세금 " +
+      money(sum(rows, (r) => r.fees)),
+    domestic ? "" : fx,
     ...(/종목별|자세히/.test(text)
-      ? rows.map((r) => r.code + "  " + (valid ? won(r.krw) : usd(r.net)))
+      ? rows.map((r) => r.code + "  " + (valid ? won(r.krw) : money(r.net)))
       : []),
-    missing.length ? "계산 제외 · " + missing.join(", ") : "",
-    unknown ? "지급일 미확인 배당 " + usd(unknown) + " 제외" : "",
-    valid
-      ? "Frankfurter USD/KRW " +
-        days[0] +
-        " · " +
-        spot +
-        "원. 거래·배당 지급 시 원화로 환전하고 보유분은 최신 종가와 환율로 평가한 가정입니다."
-      : "일별 환율이 부족해 환차손익과 원화 합계는 제외했어요.",
+    omitted,
+    unknown ? "지급일 미확인 배당 " + money(unknown) + " 제외" : "",
+    domestic
+      ? ""
+      : valid
+        ? "Frankfurter USD/KRW " +
+          days[0] +
+          " · " +
+          spot.toLocaleString("ko-KR") +
+          "원\n매매일과 배당 지급일에 환전한 것으로 보고, 보유분은 최신 종가와 환율로 계산했어요."
+        : "일별 환율이 부족해 원화 합계는 제외했어요.",
   ];
-  return lines.filter(Boolean).join("\n");
+  return {
+    answer: lines.filter(Boolean).join("\n"),
+    total: valid && !missing.length ? total : undefined,
+  };
+}
+
+export function profitAnswer(...args: Parameters<typeof profitSummary>) {
+  return profitSummary(...args).answer;
 }

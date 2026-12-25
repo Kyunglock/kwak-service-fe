@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
+import { InvestmentSurvey } from "@/app/components/survey/InvestmentSurvey";
+import { lazy, Suspense, useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "@/app/contexts/AuthContext";
-import { CurrencyProvider } from "@/app/contexts/CurrencyContext";
+import { CurrencyProvider } from "@/app/contexts/CurrencyProvider";
 import { logout as logoutApi } from "@/app/services/authService";
 import { logMenuMove } from "@/app/services/menuLogService";
 import { getSurveys, getMyResponses } from "@/app/services/surveyService";
@@ -13,23 +14,23 @@ import type {
   UserSurveyResponseDto,
   ApiResponse,
 } from "@/app/types";
-import { InvestmentSurvey } from "@/app/components/survey/InvestmentSurvey";
-import { StockRecommendations } from "@/app/components/market/StockRecommendations";
 import "../../../styles/desk.css";
-import { InvestorTypeDashboard } from "@/app/components/market/InvestorTypeDashboard";
-import { WeatherDashboard } from "@/app/components/market/weather/WeatherDashboard";
-import { ActivityLog } from "@/app/components/activity/ActivityLog";
-import { Portfolio } from "@/app/components/portfolio/Portfolio";
 import { AiAssistant } from "@/app/components/assistant/AiAssistant";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 아래 숨긴 "응답 내역" 블록 복원용
 import { SurveyStatistics } from "@/app/components/survey/SurveyStatistics";
-import { GuruPortfolio } from "@/app/components/guru/GuruPortfolio";
 import { Tabs, TabsContent } from "@/app/components/ui/layout/tabs";
 import { Star, X, Menu, Search } from "lucide-react";
 import { Button } from "@/app/components/ui/form/button";
 import { useStockPrice } from "@/app/hooks/useStockPrice";
 import { MobileAlert } from "@/app/components/ui/feedback/mobile-alert";
 import { SideMenu } from "./SideMenu";
+
+const Portfolio = lazy(() => import("@/app/components/portfolio/Portfolio").then(m => ({ default: m.Portfolio })));
+const GuruPortfolio = lazy(() => import("@/app/components/guru/GuruPortfolio").then(m => ({ default: m.GuruPortfolio })));
+const WeatherDashboard = lazy(() => import("@/app/components/market/weather/WeatherDashboard").then(m => ({ default: m.WeatherDashboard })));
+const InvestorTypeDashboard = lazy(() => import("@/app/components/market/InvestorTypeDashboard").then(m => ({ default: m.InvestorTypeDashboard })));
+const StockRecommendations = lazy(() => import("@/app/components/market/StockRecommendations").then(m => ({ default: m.StockRecommendations })));
+const ActivityLog = lazy(() => import("@/app/components/activity/ActivityLog").then(m => ({ default: m.ActivityLog })));
 
 /** URL 에 tab 이 없을 때 보여줄 화면. 서비스의 첫 인상을 AI 어시스턴트로 잡는다. */
 const DEFAULT_TAB = "assistant";
@@ -222,95 +223,97 @@ export function MainLayout() {
               onValueChange={setActiveTab}
               className="w-full"
             >
-              <TabsContent value="portfolio" className="mt-0">
-                <Portfolio stockPrices={stockPrices} />
-              </TabsContent>
+              <Suspense fallback={<p role="status" className="py-4 text-sm">화면을 불러오는 중…</p>}>
+                <TabsContent value="portfolio" className="mt-0">
+                  <Portfolio stockPrices={stockPrices} />
+                </TabsContent>
 
-              <TabsContent value="assistant" className="mt-0">
-                <AiAssistant stockPrices={stockPrices} />
-              </TabsContent>
+                <TabsContent value="assistant" className="mt-0">
+                  <AiAssistant stockPrices={stockPrices} />
+                </TabsContent>
 
-              <TabsContent value="survey" className="mt-0">
-                <div className="space-y-4 w-full max-w-4xl mx-auto">
-                  {/* 공유 검색창 */}
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-faint-foreground" />
-                    <input
-                      type="text"
-                      value={surveyInputKeyword}
-                      onChange={(e) => setSurveyInputKeyword(e.target.value)}
-                      placeholder="설문 제목 또는 설명 검색"
-                      className="w-full pl-9 pr-3 py-2 bg-input-background border border-border rounded-lg text-sm text-foreground placeholder-faint-foreground focus:outline-none focus:border-primary transition-colors"
+                <TabsContent value="survey" className="mt-0">
+                  <div className="space-y-4 w-full max-w-4xl mx-auto">
+                    {/* 공유 검색창 */}
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-faint-foreground" />
+                      <input
+                        type="text"
+                        value={surveyInputKeyword}
+                        onChange={(e) => setSurveyInputKeyword(e.target.value)}
+                        placeholder="설문 제목 또는 설명 검색"
+                        className="w-full pl-9 pr-3 py-2 bg-input-background border border-border rounded-lg text-sm text-foreground placeholder-faint-foreground focus:outline-none focus:border-primary transition-colors"
+                      />
+                    </div>
+
+                    <InvestmentSurvey
+                      keyword={surveyKeyword}
+                      onComplete={(surveyId) => setCompletedSurveyId(surveyId)}
+                      autoOpenType={autoOpenSurveyType}
+                      onAutoOpenHandled={() => setAutoOpenSurveyType(null)}
                     />
-                  </div>
 
-                  <InvestmentSurvey
-                    keyword={surveyKeyword}
-                    onComplete={(surveyId) => setCompletedSurveyId(surveyId)}
-                    autoOpenType={autoOpenSurveyType}
-                    onAutoOpenHandled={() => setAutoOpenSurveyType(null)}
-                  />
-
-                  {/* 응답 내역(설문 통계) — 일단 숨김. 필요 시 아래 블록 복원
-                  <div className="flex flex-col lg:flex-row lg:gap-5 lg:items-start">
-                    <div className="lg:w-3/5">
-                      <InvestmentSurvey
-                        keyword={surveyKeyword}
-                        onComplete={(surveyId) => setCompletedSurveyId(surveyId)}
-                        autoOpenType={autoOpenSurveyType}
-                        onAutoOpenHandled={() => setAutoOpenSurveyType(null)}
-                      />
+                    {/* 응답 내역(설문 통계) — 일단 숨김. 필요 시 아래 블록 복원
+                    <div className="flex flex-col lg:flex-row lg:gap-5 lg:items-start">
+                      <div className="lg:w-3/5">
+                        <InvestmentSurvey
+                          keyword={surveyKeyword}
+                          onComplete={(surveyId) => setCompletedSurveyId(surveyId)}
+                          autoOpenType={autoOpenSurveyType}
+                          onAutoOpenHandled={() => setAutoOpenSurveyType(null)}
+                        />
+                      </div>
+                      <div className="hidden lg:block w-px bg-border self-stretch" />
+                      <hr className="lg:hidden border-border my-6" />
+                      <div className="lg:w-2/5 lg:sticky lg:top-6">
+                        <SurveyStatistics
+                          keyword={surveyKeyword}
+                          defaultExpandedSurveyId={completedSurveyId}
+                          onExpandHandled={() => setCompletedSurveyId(null)}
+                        />
+                      </div>
                     </div>
-                    <div className="hidden lg:block w-px bg-border self-stretch" />
-                    <hr className="lg:hidden border-border my-6" />
-                    <div className="lg:w-2/5 lg:sticky lg:top-6">
-                      <SurveyStatistics
-                        keyword={surveyKeyword}
-                        defaultExpandedSurveyId={completedSurveyId}
-                        onExpandHandled={() => setCompletedSurveyId(null)}
-                      />
+                    */}
+                  </div>
+                </TabsContent>
+
+                <TabsContent value="recommendations" className="mt-0">
+                  {surveyAnswers ? (
+                    <StockRecommendations />
+                  ) : (
+                    <div className="p-4 text-center py-12">
+                      <Star className="w-16 h-16 text-faint-foreground mx-auto mb-4" />
+                      <p className="text-sm text-muted-foreground">
+                        설문을 완료하시면 맞춤형 종목 추천을 받을 수 있습니다.
+                      </p>
                     </div>
-                  </div>
-                  */}
-                </div>
-              </TabsContent>
+                  )}
+                </TabsContent>
 
-              <TabsContent value="recommendations" className="mt-0">
-                {surveyAnswers ? (
-                  <StockRecommendations />
-                ) : (
-                  <div className="p-4 text-center py-12">
-                    <Star className="w-16 h-16 text-faint-foreground mx-auto mb-4" />
-                    <p className="text-sm text-muted-foreground">
-                      설문을 완료하시면 맞춤형 종목 추천을 받을 수 있습니다.
-                    </p>
-                  </div>
-                )}
-              </TabsContent>
-
-              <TabsContent value="competition" className="mt-0">
-                <div className="w-full max-w-4xl mx-auto">
-                  <GuruPortfolio />
-                </div>
-              </TabsContent>
-
-              <TabsContent value="weather" className="mt-0">
-                <WeatherDashboard admin={isAdmin === true} />
-              </TabsContent>
-
-              <TabsContent value="investor-type" className="mt-0">
-                <InvestorTypeDashboard
-                  onRetakeSurvey={goToRiskProfileSurvey}
-                />
-              </TabsContent>
-
-              <TabsContent value="activity" className="mt-0">
-                {isAdmin === true && (
+                <TabsContent value="competition" className="mt-0">
                   <div className="w-full max-w-4xl mx-auto">
-                    <ActivityLog isAdmin />
+                    <GuruPortfolio />
                   </div>
-                )}
-              </TabsContent>
+                </TabsContent>
+
+                <TabsContent value="weather" className="mt-0">
+                  <WeatherDashboard admin={isAdmin === true} />
+                </TabsContent>
+
+                <TabsContent value="investor-type" className="mt-0">
+                  <InvestorTypeDashboard
+                    onRetakeSurvey={goToRiskProfileSurvey}
+                  />
+                </TabsContent>
+
+                <TabsContent value="activity" className="mt-0">
+                  {isAdmin === true && (
+                    <div className="w-full max-w-4xl mx-auto">
+                      <ActivityLog isAdmin />
+                    </div>
+                  )}
+                </TabsContent>
+              </Suspense>
             </Tabs>
           </main>
         </div>

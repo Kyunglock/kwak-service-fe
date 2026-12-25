@@ -4,7 +4,7 @@ import * as React from "react";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 
 import { cn } from "@/app/components/ui/utils";
-import { buttonVariants } from "@/app/components/ui/form/button";
+import { buttonVariants } from "@/app/components/ui/form/buttonVariants";
 
 function AlertDialog({
   ...props

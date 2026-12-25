@@ -100,7 +100,12 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
 
   useEffect(() => {
     const chat = chatRef.current;
-    if (chat && chat.clientHeight) chat.scrollTop = chat.scrollHeight;
+    if (!chat || !chat.clientHeight) return;
+    const last = chat.lastElementChild;
+    chat.scrollTop = chat.scrollHeight;
+    if (!pending && last && last.clientHeight > chat.clientHeight) {
+      chat.scrollTop += last.getBoundingClientRect().top - chat.getBoundingClientRect().top;
+    }
   }, [messages, pending, showResults]);
 
   const push = useCallback((message: Message) => {
@@ -152,7 +157,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
     setConversation(id);
     setWriting(n => n + 1);
     writes.current = writes.current
-      .then(async () => { await appendTurn(id, { ...turn, portfolioId, scope }); })
+      .then(async () => { await appendTurn(id, { portfolioId, scope, ...turn }); })
       .catch(() => setHistoryError(true))
       .finally(() => setWriting(n => n - 1));
   }
@@ -215,7 +220,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
 
     // 되묻기에 답하는 중이면 짧은 답도 질문 경로로 간다(routeInput 참고).
     const route = routeInput({ text, hasFollowUp: !!followUp });
-    const isQuestion = reviewRequest || route !== "trade";
+    const isQuestion = !!reviewRequest || route !== "trade";
     const holdingsNews = isQuestion && isHoldingsNewsQuestion(text);
     const carriedFollowUp = isQuestion && !holdingsNews ? followUp : null;
 
@@ -242,9 +247,11 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
 
     try {
       if (reviewRequest) {
-        const result = await loadReview(reviewRequest, text, portfolioId);
+        const target = /전체포트폴리오|내포트폴리오|내계좌/.test(text.replace(/\s/g, "")) ? "" : scope;
+        const result = await loadReview(reviewRequest, text, portfolioId, target);
+        setScope(target);
         setTopic(reviewRequest);
-        record({ question: text, ...result });
+        record({ question: text, scope: target, ...result });
         push({ id: nextId(), role: "assistant", kind: "text", text: result.answer, sources: result.sources });
         return;
       }
@@ -502,7 +509,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
                 ) : (
                   <div key={m.id} className="space-y-2">
                     <p
-                      className={`text-sm whitespace-pre-wrap break-words ${
+                      className={`text-sm leading-relaxed whitespace-pre-wrap break-words [word-break:keep-all] ${
                         m.kind === "text" && m.tone === "error" ? "text-destructive" : "text-muted-foreground"
                       }`}
                     >

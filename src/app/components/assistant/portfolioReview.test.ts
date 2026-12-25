@@ -1,3 +1,4 @@
+import { prepareReview, needsRates } from "./reviewCurrency";
 import { it, expect } from "vitest";
 import {
   reviewTopic,
@@ -119,5 +120,80 @@ it("환차익과 비용, 지급 배당을 한 번씩 반영", () => {
   expect(result).toContain("미확인 배당 $6.00");
   expect(profitAnswer("", trades, prices, [], "2025-01-06", {})).toContain(
     "$38.00 (환율 제외)",
+  );
+});
+
+const today = "2025-01-06";
+const kr = { ...buy, stockCd: "005930.KS", currency: "KRW", price: 50000 };
+it("원화·달러 및 누락·소문자 통화가 있어도 분석을 계속한다", () => {
+  const { groups, notes } = prepareReview(
+    [{ ...buy, currency: " usd " }, { ...sell, currency: "" }, kr],
+    "hold",
+    {},
+    today,
+  );
+  expect(groups.map((g) => g.length)).toEqual([2, 1]);
+  expect(notes.join("")).toContain("ABC");
+  expect(review("hold", "", groups[0], prices)).toContain("$60.00");
+});
+it("국내 주식은 환율 없이 원화 평가손익을 계산한다", () => {
+  expect(needsRates([kr], "profit")).toBe(false);
+  const result = profitAnswer(
+    "",
+    [kr],
+    [{ stockCd: kr.stockCd, close: 51000, date: today }],
+    [],
+    today,
+    {},
+  );
+  expect(result).toContain("₩10,000");
+  expect(result).not.toContain("$");
+  expect(result).not.toContain("Frankfurter");
+});
+it("미국 주식 원화 거래와 ETF 매수금에 거래일 환율을 적용한다", () => {
+  const rates = { "2025-01-02": { KRW: 1250 } };
+  const { groups } = prepareReview(
+    [{ ...buy, currency: "원", price: 12500, fee: 1250 }, sell],
+    "profit",
+    rates,
+    today,
+  );
+  expect(groups[0][0].price).toBe(10);
+  expect(groups[0][0].fee).toBe(1);
+  const etf = prepareReview([kr, buy], "SPY", rates, today);
+  expect(review("SPY", "", etf.groups[0], prices)).toContain("$600.00");
+});
+it("환율 누락은 해당 종목만 제외하고 등락과 배당은 수량으로 처리한다", () => {
+  const input = [buy, { ...sell, currency: "KRW" }, { ...buy, stockCd: "XYZ" }];
+  const { groups, notes } = prepareReview(input, "profit", {}, today);
+  expect(groups[0].map((t) => t.stockCd)).toEqual(["XYZ"]);
+  expect(notes.join("")).toContain("ABC");
+  for (const topic of ["daily", "dividend"] as const) {
+    expect(needsRates(input, topic)).toBe(false);
+    expect(prepareReview(input, topic, {}, today).groups[0]).toHaveLength(3);
+  }
+});
+
+it("상승 및 하락 종목을 구분해 표시한 금액만 합산한다", () => {
+  const tx = [buy, { ...buy, stockCd: "XYZ" }];
+  const points = [
+    ...prices,
+    { stockCd: "XYZ", date: "2025-01-03", close: 11 },
+    { stockCd: "XYZ", date: "2025-01-06", close: 9 },
+  ];
+  expect(review("daily", "하락 종목만", tx, points)).toContain(
+    "하락 종목 합계 -$20.00",
+  );
+  expect(review("daily", "상승 종목만", tx, points)).toContain(
+    "상승 종목 합계 $30.00",
+  );
+  expect(review("daily", "", tx, points)).toContain("등락 추정 $10.00");
+});
+it("종목별 투자 습관과 물타기 내역을 구분한다", () => {
+  expect(review("habits", "종목별로는?", trades, [])).toContain(
+    "ABC  $100.00 · 100.0%",
+  );
+  expect(review("habits", "물타기 내역", trades, [])).toContain(
+    "추가 매수한 기록이 없어요",
   );
 });

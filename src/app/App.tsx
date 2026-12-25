@@ -1,6 +1,6 @@
 import { RouterProvider } from "react-router";
 import { router } from "@/app/routes";
-import { AuthProvider } from "@/app/contexts/AuthContext";
+import { AuthProvider } from "@/app/contexts/AuthProvider";
 
 function App() {
   return (

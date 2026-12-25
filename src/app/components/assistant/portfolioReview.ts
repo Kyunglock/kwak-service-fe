@@ -32,7 +32,7 @@ export type Topic = keyof typeof prompts;
 export function reviewTopic(text: string, prev?: Topic): Topic | undefined {
   const q = text.toUpperCase().replace(/[\s?？!.,]/g, "");
   if (
-    /매도안했|안팔았|팔지않았|매도하지않|안팔고|안매도|계속보유했|아쉬운매도|매도하지않았다면|안팔면/.test(
+    /매도안했|안팔았|팔지않았|매도하지않|안팔고|안매도|계속보유했|아쉬운매도|안팔면/.test(
       q,
     )
   )
@@ -45,13 +45,13 @@ export function reviewTopic(text: string, prev?: Topic): Topic | undefined {
   )
     return /QQQ|나스닥/.test(q) ? "QQQ" : "SPY";
   if (
-    /환차익|환차손|환손익|총손익|총수익금|총얼마벌|실제로얼마벌|배당.*(얼마벌|손익|수익금|매매수익)/.test(
+    /환차익|환차손|환손익|환율손익|총손익|총수익금|지금까지얼마벌|총얼마벌|실제로얼마벌|배당.*(얼마벌|손익|수익금|매매수익)/.test(
       q,
     )
   )
     return "profit";
   if (
-    /매매기록.*분석.*습관|투자습관|매매습관|매매패턴|물타기내역|물타기를?자주|매매기록.*습관/.test(
+    /투자습관|매매습관|매매패턴|매매내역.*습관|물타기내역|물타기를?자주|매매기록.*습관/.test(
       q,
     )
   )
@@ -64,11 +64,14 @@ export function reviewTopic(text: string, prev?: Topic): Topic | undefined {
     return "daily";
   if (
     prev &&
-    /^(그럼)?(종목별로|종목별|자세히|상세내역)(는|은|보여줘|알려줘)?$/.test(q)
+    /^(그럼)?(종목별로|종목별|자세히|상세내역|각종목별로)(는|은|보여줘|알려줘)?$/.test(
+      q,
+    )
   )
     return prev;
   if (prev === "daily" && /^(하락|상승)종목만/.test(q)) return prev;
-  if (prev === "habits" && /개선|고쳐/.test(q)) return prev;
+  if (prev === "habits" && /^(그럼)?(어떻게|뭘|어디를)?(개선|고쳐)/.test(q))
+    return prev;
   if ((prev === "SPY" || prev === "QQQ") && /매수일별/.test(q)) return prev;
 }
 
@@ -88,6 +91,7 @@ export function review(
   trades: Trade[],
   prices: Point[],
 ) {
+  const money = trades[0]?.currency === "KRW" ? won : usd;
   const q = text.replace(/\s/g, "");
   const codes = [...new Set(trades.map((t) => t.stockCd))];
   const series = (code: string) =>
@@ -114,9 +118,9 @@ export function review(
                     " " +
                     code +
                     " · 평단 " +
-                    usd(cost / qty) +
+                    money(cost / qty) +
                     " → 매수 " +
-                    usd(t.price),
+                    money(t.price),
                 );
             }
             cost += t.qty * t.price;
@@ -136,14 +140,29 @@ export function review(
       share = top.amount / sum(weights, (w) => w.amount);
     if (!buys.length || !Number.isFinite(share))
       return "매수 기록이 부족합니다.";
-    if (/물타기내역|종목별/.test(q))
+    if (/종목별/.test(q))
+      return [
+        "종목별 누적 매수금",
+        ...weights
+          .filter((w) => w.amount > 0)
+          .map(
+            (w) =>
+              w.code +
+              "  " +
+              money(w.amount) +
+              " · " +
+              ((100 * w.amount) / sum(weights, (x) => x.amount)).toFixed(1) +
+              "%",
+          ),
+      ].join("\n");
+    if (/물타기내역/.test(q))
       return adds.length
         ? "당시 평단보다 낮게 추가 매수한 기록\n" + adds.join("\n")
         : "평단 아래에서 추가 매수한 기록이 없어요.";
     const tip =
       share >= 0.5
         ? top.code +
-          " 매수가 전체의 절반 이상이에요. 다음 매수 전 종목별 한도와 현재 비중을 확인해 보세요."
+          " 매수금이 누적 매수금의 절반 이상이에요. 다음 매수 전 종목별 한도와 현재 비중을 확인해 보세요."
         : adds.length
           ? "평단 아래에서 추가 매수한 날의 투자 근거와 손실 한도를 다시 확인해 보세요."
           : "매수 이유와 매도 조건을 기록해 두면 계획대로 거래했는지 비교할 수 있어요.";
@@ -198,21 +217,21 @@ export function review(
     return [
       best
         ? rows[0].diff > 0
-          ? "매도 후 가장 많이 오른 종목 · " + rows[0].code
-          : "매도금보다 평가액이 높은 종목은 없어요."
+          ? "계속 보유했다면 차익이 가장 컸을 종목 · " + rows[0].code
+          : "현재 평가액이 매도 대금을 넘는 종목은 없어요."
         : "매도 수량을 보유했다면 " +
-          usd(sum(rows, (r) => r.value)) +
+          money(sum(rows, (r) => r.value)) +
           " · 매도 대금 대비 " +
-          usd(sum(rows, (r) => r.diff)),
-      ...(best ? rows.slice(0, 1) : rows).map(
+          money(sum(rows, (r) => r.diff)),
+      ...(best ? rows.filter((r) => r.diff > 0).slice(0, 1) : rows).map(
         (r) =>
           r.code +
           " (" +
           r.day +
           ") " +
-          usd(r.value) +
+          money(r.value) +
           " · 차이 " +
-          usd(r.diff),
+          money(r.diff),
       ),
       missing.length ? "종가 부족으로 제외 · " + missing.join(", ") : "",
       "매도분만 최신 종가로 평가했어요. 배당·비용·매도금 재투자는 제외했어요.",
@@ -244,13 +263,13 @@ export function review(
     const lines = [
       topic +
         " 평가액 " +
-        usd(value) +
+        money(value) +
         " (" +
         end.date +
         ") · 손익 " +
-        usd(value - cost),
+        money(value - cost),
       "누적 매수금 " +
-        usd(cost) +
+        money(cost) +
         " · 단순 수익률 " +
         ((value / cost - 1) * 100).toFixed(2) +
         "%",
@@ -265,11 +284,11 @@ export function review(
       );
       lines.push(
         "원래 종목도 계속 보유했다면 " +
-          usd(held) +
+          money(held) +
           " · " +
           topic +
           "과의 차이(ETF − 원래 종목) " +
-          usd(value - held),
+          money(value - held),
       );
     }
     if (rows.length < buys.length)
@@ -286,9 +305,9 @@ export function review(
             " → " +
             topic +
             " " +
-            usd(r.cost) +
+            money(r.cost) +
             " → " +
-            usd(r.value),
+            money(r.value),
         ),
       );
     return [
@@ -331,8 +350,14 @@ export function review(
       ) > 0 && !current.some((r) => r.code === c),
   );
   return [
-    day + " 보유 종목 전체 등락 추정 " + usd(sum(current, (r) => r.change)),
-    ...selected.map((r) => r.code + "  " + usd(r.change)),
+    day +
+      (/하락종목만/.test(q)
+        ? " 하락 종목 합계 "
+        : /상승종목만/.test(q)
+          ? " 상승 종목 합계 "
+          : " 보유 종목 등락 추정 ") +
+      money(sum(selected, (r) => r.change)),
+    ...selected.map((r) => r.code + "  " + money(r.change)),
     !selected.length ? "해당 종목 없음" : "",
     missing.length ? "종가 부족으로 제외 · " + missing.join(", ") : "",
     "현재 보유량 × 전 거래일 대비 종가 차이입니다. 장중 매매와 환율은 반영하지 않았어요.",

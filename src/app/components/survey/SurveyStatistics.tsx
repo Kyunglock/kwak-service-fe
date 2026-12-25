@@ -60,18 +60,7 @@ export function SurveyStatistics({ keyword, defaultExpandedSurveyId, onExpandHan
     fetchData();
   }, [fetchData]);
 
-  useEffect(() => {
-    if (!loading && defaultExpandedSurveyId && responses.length > 0) {
-      const target = responses.find((r) => r.surveyId === defaultExpandedSurveyId);
-      if (target) {
-        setExpandedSurvey(defaultExpandedSurveyId);
-        fetchSurveyDetail(defaultExpandedSurveyId, target.responseId);
-        onExpandHandled?.();
-      }
-    }
-  }, [loading, defaultExpandedSurveyId, responses]);
-
-  const fetchSurveyDetail = async (surveyId: number, responseId: number) => {
+  const fetchSurveyDetail = useCallback(async (surveyId: number, responseId: number) => {
     if (surveyDetails[surveyId]) return;
     setDetailLoading(surveyId);
     try {
@@ -85,7 +74,18 @@ export function SurveyStatistics({ keyword, defaultExpandedSurveyId, onExpandHan
     } finally {
       setDetailLoading(null);
     }
-  };
+  }, [surveyDetails]);
+
+  useEffect(() => {
+    if (!loading && defaultExpandedSurveyId && responses.length > 0) {
+      const target = responses.find((r) => r.surveyId === defaultExpandedSurveyId);
+      if (target) {
+        setExpandedSurvey(defaultExpandedSurveyId);
+        fetchSurveyDetail(defaultExpandedSurveyId, target.responseId);
+        onExpandHandled?.();
+      }
+    }
+  }, [loading, defaultExpandedSurveyId, responses, fetchSurveyDetail, onExpandHandled]);
 
   const toggleSurvey = (surveyId: number, responseId: number) => {
     if (expandedSurvey === surveyId) {

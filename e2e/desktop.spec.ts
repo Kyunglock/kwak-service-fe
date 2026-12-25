@@ -292,7 +292,7 @@ test('계정에 저장한 카드 크기와 위치를 다른 기기에서 불러�
   await page.getByText('배치 저장', { exact: true }).click();
   await expect.poll(async () => (await card.boundingBox())!.width).toBe(original.width);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(async () => (await card.boundingBox())!.width).toBeLessThan(390);
+  await expect.poll(async () => (await card.boundingBox())?.width ?? Infinity).toBeLessThan(390);
   await edit.click();
   await expect(page.locator('.card-grip')).toHaveCount(5);
   await page.getByRole('button', { name: '취소', exact: true }).click();
@@ -359,5 +359,44 @@ test('숨긴 카드를 계정에 저장하고 다시 추가하거나 편집을 �
   await edit.click();
   await click('기본 배치');
   await expect(page.locator('[data-card]')).toHaveCount(5);
+  expect(errors).toEqual([]);
+});
+
+test('기존 배치에 배당 카드 두 개를 추가하고 월별 지급 내역을 확인한다', async ({ page }) => {
+  const cards = ['summary', 'trend', 'allocation', 'stocks', 'history'].map((i, n) =>
+    ({ i, x: 0, y: n * 10, w: 12, h: 10, hidden: false }));
+  const errors = await mockDashboard(page, { layout: { cols: 12, cards } });
+  const now = new Date(Date.now() + 9 * 3600000);
+  const month = (offset: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1)).toISOString().slice(0, 7);
+  let requests = 0;
+  await page.route('**/dividends/portfolio/1?limit=100', route => {
+    requests++;
+    return route.fulfill({ json: { success: true, data: { AAPL: [
+      { dividend: 1, exDate: month(-2) + '-25', paymentDt: month(-1) + '-02' },
+      { dividend: 2, exDate: month(-3) + '-10' },
+      { dividend: 100, exDate: month(-12) + '-01' },
+    ] } } });
+  });
+  await page.goto('/?tab=portfolio');
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await click('배치 편집');
+  await expect(page.locator('[data-card]')).toHaveCount(5);
+  await click('배당금 추가');
+  await click('월별 배당 내역 추가');
+  const summary = page.locator('[data-card="dividends"]');
+  const monthly = page.locator('[data-card="monthlyDividends"]');
+  await expect(summary).toContainText('$30.00');
+  await expect(summary).toContainText('월평균 $2.50');
+  await expect(monthly).toContainText('$10.00');
+  await expect(monthly).toContainText('지급');
+  await click(month(-3) + ' 예상 배당금 $20.00');
+  await expect(monthly).toContainText('배당락');
+  await expect(monthly).toContainText('$20.00');
+  expect(requests).toBe(1);
+  await click('배치 저장');
+  await expect(page.getByRole('button', { name: '배치 편집' })).toBeEnabled();
+  await page.reload();
+  await expect(summary).toContainText('$30.00');
+  await expect(monthly).toContainText('$10.00');
   expect(errors).toEqual([]);
 });

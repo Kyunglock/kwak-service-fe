@@ -227,7 +227,7 @@ export function MainLayout() {
               </TabsContent>
 
               <TabsContent value="assistant" className="mt-0">
-                <AiAssistant />
+                <AiAssistant stockPrices={stockPrices} />
               </TabsContent>
 
               <TabsContent value="survey" className="mt-0">

@@ -13,6 +13,8 @@ import { captureTradeImage, captureTradeText } from "@/app/services/tradeCapture
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
 import { SUPPORTED_QUESTIONS_GUIDE, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
+import { MiniPortfolio } from "./MiniPortfolio";
+import type { StockPrice, TradeConfirmItem } from "@/app/types";
 
 /** 서버 상한(4MB)과 맞춘다 — 올리기 전에 걸러 왕복을 줄인다. */
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -50,7 +52,8 @@ const FOLLOW_UP_HINTS: Record<MarketQuestionFollowUp["awaiting"], { label: strin
 let messageSeq = 0;
 const nextId = () => `m${++messageSeq}`;
 
-export function AiAssistant() {
+export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, StockPrice> }) {
+  const [buys, setBuys] = useState<TradeConfirmItem[]>([]);
   const [portfolios, setPortfolios] = useState<PortfolioResponse[]>([]);
   const [portfolioId, setPortfolioId] = useState<number>(0);
   const [portfolioLoaded, setPortfolioLoaded] = useState(false);
@@ -345,6 +348,7 @@ export function AiAssistant() {
           setShowResults(false);
           setFollowUp(null);
           setMessages([]);
+          setBuys([]);
         }}
       >
         {portfolios.map((p) => (
@@ -542,7 +546,7 @@ export function AiAssistant() {
                     {m.kind === "text" && m.sources && m.sources.length > 0 && (
                       <SourceList sources={m.sources} />
                     )}
-                    {m.kind === "draft" && <TradeDraftCard draft={m.draft} onSaved={handleSaved} />}
+                    {m.kind === "draft" && <TradeDraftCard draft={m.draft} onSaved={handleSaved} onPreview={setBuys} />}
                   </div>
                 ),
               )}
@@ -596,36 +600,8 @@ export function AiAssistant() {
             <p>보유 종목을 불러오는 중입니다.</p>
           ) : stockStatus === "error" ? (
             <button onClick={() => refresh((n) => n + 1)}>보유 종목 다시 불러오기</button>
-          ) : holdings.length === 0 ? (
-            <p>아직 보유한 종목이 없어요.</p>
           ) : (
-            <ul aria-label="현재 보유 종목" className="divide-y divide-border text-sm">
-              {holdings.map(({ stockCd, stockNmKo, stockNm, holdQty, currency, buyPrice, buyAmount, closePrice }) => {
-                const name = stockNmKo || stockNm || stockCd;
-                const rate = closePrice != null && buyAmount > 0
-                  ? ((closePrice * holdQty) / buyAmount - 1) * 100
-                  : null;
-                const average = buyPrice.toLocaleString("ko-KR", { style: "currency", currency });
-                return (
-                  <li key={currency + stockCd} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-3 tabular-nums">
-                    <span className="min-w-0 truncate font-medium">
-                      {name}
-                      {name !== stockCd && <small className="ml-2 text-muted-foreground">{stockCd}</small>}
-                    </span>
-                    <span className="text-right">{holdQty.toLocaleString("ko-KR", { maximumFractionDigits: 10 })}주</span>
-                    <span className="text-xs text-muted-foreground">평단가 {average}</span>
-                    <span className="text-right font-semibold"
-                      style={{ color: rate ? (rate > 0 ? "var(--up)" : "var(--down)") : undefined }}>
-                      <span className="sr-only">수익률 </span>
-                      {rate == null ? "—" : (rate > 0 ? "+" : "") + rate.toFixed(2) + "%"}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {active === "보유 종목" && stockStatus === "ready" && holdings.length > 0 && (
-            <p className="mt-2 text-right text-xs text-muted-foreground">수익률은 최근 종가 기준입니다.</p>
+            <MiniPortfolio holdings={holdings} buys={buys} prices={stockPrices} />
           )}
         </section>
       )}

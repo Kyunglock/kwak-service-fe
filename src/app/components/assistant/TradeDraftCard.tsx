@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Input } from "@/app/components/ui/form/input";
 import { Label } from "@/app/components/ui/form/label";
 import { AlertTriangle, Check, Loader2, Trash2 } from "lucide-react";
@@ -67,18 +67,14 @@ interface TradeDraftCardProps {
   draft: TradeDraftResponse;
   /** 저장이 끝나면 대화에 결과 메시지를 붙이기 위해 호출된다. */
   onSaved: (result: TradeConfirmResponse) => void;
+  onPreview: (items: TradeConfirmItem[]) => void;
 }
 
-export function TradeDraftCard({ draft, onSaved }: TradeDraftCardProps) {
+export function TradeDraftCard({ draft, onSaved, onPreview }: TradeDraftCardProps) {
   const [rows, setRows] = useState<EditableRow[]>(() => draft.items.map(toRow));
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const validCount = useMemo(
-    () => rows.filter((r) => r.include && isRowValid(r)).length,
-    [rows],
-  );
 
   const updateRow = (lineNo: number, patch: Partial<EditableRow>) => {
     setRows((prev) =>
@@ -86,8 +82,7 @@ export function TradeDraftCard({ draft, onSaved }: TradeDraftCardProps) {
     );
   };
 
-  const handleSave = async () => {
-    const items: TradeConfirmItem[] = rows
+  const items = useMemo<TradeConfirmItem[]>(() => rows
       .filter((r) => r.include && isRowValid(r))
       .map((r) => ({
         lineNo: r.lineNo,
@@ -97,8 +92,14 @@ export function TradeDraftCard({ draft, onSaved }: TradeDraftCardProps) {
         qty: Number(r.qty),
         price: Number(r.price),
         currency: r.currency || undefined,
-      }));
+      })), [rows]);
+  const validCount = items.length;
 
+  useEffect(() => {
+    onPreview(done ? [] : items.filter((item) => item.transType === "BUY"));
+  }, [items, done, onPreview]);
+
+  const handleSave = async () => {
     if (items.length === 0) {
       setError("저장할 항목이 없습니다.");
       return;

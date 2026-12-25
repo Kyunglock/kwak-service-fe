@@ -1,0 +1,116 @@
+import { useCurrency } from "@/app/contexts/CurrencyContext";
+import type { PortfolioItemResponse, StockPrice, TradeConfirmItem } from "@/app/types";
+import { CurrencyToggleButton } from "../ui/CurrencyToggleButton";
+import "./miniPortfolio.css";
+
+const colors = ["#3168e9", "#12a99b", "#9062d7", "#f59f42", "#95a6c1"];
+const money = (value: number, currency: string) =>
+  value.toLocaleString(currency === "USD" ? "en-US" : "ko-KR", { style: "currency", currency });
+const qty = (n: number) => n.toLocaleString("ko-KR", { maximumFractionDigits: 10 }) + "주";
+const tone = (n: number) => n === 0 ? undefined : n > 0 ? "var(--up)" : "var(--down)";
+const percent = (gain: number, cost: number) =>
+  cost > 0 ? (gain > 0 ? "+" : "") + (100 * gain / cost).toFixed(2) + "%" : "—";
+
+type Props = {
+  holdings: PortfolioItemResponse[];
+  buys: TradeConfirmItem[];
+  prices?: Record<string, StockPrice>;
+};
+
+export function MiniPortfolio({ holdings, buys, prices }: Props) {
+  const { convert, currency } = useCurrency();
+  const orders = new Map<string, { code: string; unit: string; count: number; amount: number }>();
+  for (const item of buys) {
+    const code = item.stockCd;
+    const unit = item.currency || holdings.find(p => p.stockCd === code)?.currency || "USD";
+    const key = unit + code;
+    const order = orders.get(key) ?? { code, unit, count: 0, amount: 0 };
+    order.count += item.qty;
+    order.amount += item.qty * item.price;
+    orders.set(key, order);
+  }
+
+  const rows = holdings.map(p => {
+    const live = prices?.[p.stockCd]?.currentPrice;
+    const price = live ?? p.closePrice;
+    const value = price == null ? p.buyAmount : price * p.holdQty;
+    const key = p.currency + p.stockCd;
+    return { ...p, key, price, live, gain: value - p.buyAmount,
+      value: convert(value, p.currency), cost: convert(p.buyAmount, p.currency) };
+  }).sort((a, b) => b.value - a.value);
+  const total = rows.reduce((sum, p) => sum + p.value, 0);
+  const cost = rows.reduce((sum, p) => sum + p.cost, 0);
+  const gain = total - cost;
+  const slices = rows.slice(0, 4).map(p => ({ label: p.stockCd, value: p.value }));
+  if (rows.length > 4) slices.push({
+    label: rows.length === 5 ? rows[4].stockCd : "기타 " + (rows.length - 4) + "종목",
+    value: rows.slice(4).reduce((sum, p) => sum + p.value, 0),
+  });
+  let end = 0;
+  const stops = slices.map((s, i) => {
+    const start = end;
+    end += total ? 100 * s.value / total : 0;
+    return colors[i] + " " + start + "% " + end + "%";
+  });
+  const preview = Array.from(orders, ([key, order]) => {
+    const p = rows.find(row => row.key === key);
+    const count = (p?.holdQty ?? 0) + order.count;
+    const avg = ((p?.buyAmount ?? 0) + order.amount) / count;
+    return (
+      <div className="mini-line" key={key}>
+        <strong>{order.code} · {qty(count)}</strong>
+        <span>{p ? money(p.buyPrice, order.unit) : "신규"} → <b>{money(avg, order.unit)}</b></span>
+      </div>
+    );
+  });
+  return (
+    <div className="mini-book">
+      {rows.length > 0 && <>
+        <div className="mini-line"><span>총 평가금액</span><CurrencyToggleButton /></div>
+        <strong className="mini-total">{money(total, currency)}</strong>
+        <div className="mini-pnl">평가손익 <b style={{ color: tone(gain) }}>
+          {gain > 0 ? "+" : ""}{money(gain, currency)} · {percent(gain, cost)}
+        </b></div>
+      </>}
+      {preview.length > 0 && <div className="mini-preview" aria-live="polite">
+        <p>매수 후 예상 평단가 · 저장 전</p>{preview}
+      </div>}
+      {total > 0 && <div className="mini-mix" aria-label="평가금액 기준 투자 비중">
+        <div className="mini-ring" style={{ background: "conic-gradient(" + stops.join(",") + ")" }}>
+          <div><b>{rows.length}종목</b><small>투자 비중</small></div>
+        </div>
+        <div>{slices.map((s, i) => <div className="mini-line" key={i}>
+          <span><i style={{ background: colors[i] }} />{s.label}</span>
+          <b>{(100 * s.value / total).toFixed(1)}%</b>
+        </div>)}</div>
+      </div>}
+      {!rows.length ? <p>아직 보유한 종목이 없어요.</p> : <>
+        <div className="mini-line"><strong>보유 종목 {rows.length}</strong><small>거래 통화 기준</small></div>
+        <ul aria-label="현재 보유 종목">
+          {rows.map((p, i) => ({ ...p, color: colors[Math.min(i, 4)] }))
+            .sort((a, b) => Number(orders.has(b.key)) - Number(orders.has(a.key)))
+            .map(p => {
+            const name = p.stockNmKo || p.stockNm || p.stockCd;
+            const buying = orders.has(p.key);
+            return <li key={p.key} className={buying ? "mini-buy" : undefined}>
+              <div className="mini-line">
+                <strong><i style={{ background: p.color }} />{name}
+                  {name !== p.stockCd && <small> {p.stockCd}</small>}
+                  {buying && <em>매수 예정</em>}
+                </strong>
+                <b>{qty(p.holdQty)}</b>
+              </div>
+              <div className="mini-data">
+                <span><small>평단가 </small>{money(p.buyPrice, p.currency)}</span>
+                <span><small>{p.live == null ? "최근 종가" : "현재가"} </small>{p.price == null ? "—" : money(p.price, p.currency)}</span>
+                <span style={{ color: tone(p.gain) }}><small>평가손익 </small>{p.price == null ? "—" : money(p.gain, p.currency)}</span>
+                <b style={{ color: tone(p.gain) }}><small>수익률 </small>{p.price == null ? "—" : percent(p.gain, p.buyAmount)}</b>
+              </div>
+            </li>;
+          })}
+        </ul>
+        {rows.some(p => p.price == null) && <small>시세가 없는 종목은 매수금액으로 합산합니다.</small>}
+      </>}
+    </div>
+  );
+}

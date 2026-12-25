@@ -1,3 +1,4 @@
+import { getPortfolioLayout, savePortfolioLayout, type PortfolioLayout } from '@/app/services/portfolioService';
 import { Children, useEffect, useRef, useState, type ReactNode } from 'react';
 import GridLayout, { type Layout } from 'react-grid-layout';
 import { GripHorizontal, PanelsTopLeft, RotateCcw } from 'lucide-react';
@@ -24,56 +25,95 @@ function defaults(cols: number): Layout[] {
   }));
 }
 
-function readLayout(key: string, cols: number) {
-  const base = defaults(cols);
-  try {
-    const data = JSON.parse(localStorage.getItem(key) || 'null');
-    if (!Array.isArray(data)) return base;
-    return base.map(card => {
-      const saved = data.find(entry => entry.i === card.i);
-      if (!saved) return card;
-      const { x, y, w, h } = saved;
-      if (![x, y, w, h].every(Number.isInteger) || x < 0 || y < 0 ||
-          w < card.minW! || h < card.minH! || x + w > cols) return card;
-      return { ...card, x, y, w, h };
-    });
-  } catch {
-    return base;
-  }
+function pack(cols: number, layout: Layout[]): PortfolioLayout {
+  return { cols, cards: layout.map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) };
 }
 
-type GridProps = { children: ReactNode; width: number; cols: number; storageKey: string };
+function adapt(saved: PortfolioLayout, cols: number): Layout[] {
+  const base = defaults(cols);
+  if (saved.cols === cols) {
+    return base.map(card => ({ ...card, ...saved.cards.find(c => c.i === card.i) }));
+  }
+  // Preserve reading order when a narrower grid cannot fit adjacent cards.
+  let bottom = 0;
+  return [...saved.cards].sort((a, b) => a.y - b.y || a.x - b.x).map(card => {
+    const spec = base.find(c => c.i === card.i)!;
+    const w = cols === 2 ? cols : Math.min(cols, Math.max(spec.minW!, Math.round(card.w * cols / saved.cols)));
+    const x = Math.min(cols - w, Math.round(card.x * cols / saved.cols));
+    const h = card.i === 'summary' ? Math.max(card.h, spec.h) : card.h;
+    const y = cols === 2 ? bottom : card.y;
+    bottom = y + h;
+    return { ...spec, x, y, w, h };
+  });
+}
 
-function Cards({ children, width, cols, storageKey }: GridProps) {
-  const [layout, setLayout] = useState(() => readLayout(storageKey, cols));
-  const [draft, setDraft] = useState<Layout[] | null>(null);
-  const [error, setError] = useState(false);
-  const editing = draft !== null;
-  function save() {
-    if (!draft) return;
+function legacy(id: number, cols: number) {
+  for (const size of new Set([cols, 12, 6, 2])) {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(draft));
-      setError(false);
-    } catch {
-      setError(true);
+      const rows = JSON.parse(localStorage.getItem('portfolio-layout:v1:' + id + ':' + size) || 'null');
+      if (Array.isArray(rows) && rows.length === ids.length && ids.every(i => rows.some(c => c.i === i))) {
+        return pack(size, rows);
+      }
+    } catch { /* Storage may be unavailable. */ }
+  }
+  return null;
+}
+
+type GridProps = { children: ReactNode; width: number; cols: number; portfolioId: number };
+
+function Cards({ children, width, cols, portfolioId }: GridProps) {
+  const [layout, setLayout] = useState(() => defaults(cols));
+  const [draft, setDraft] = useState<Layout[] | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'loadError' | 'saveError'>('loading');
+  const [retry, setRetry] = useState(0);
+  const editing = draft !== null;
+  const saving = status === 'saving';
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setStatus('loading');
+      let saved = await getPortfolioLayout(portfolioId);
+      if (!active) return;
+      if (!saved) {
+        const previous = legacy(portfolioId, cols);
+        if (previous) saved = await savePortfolioLayout(portfolioId, previous, true);
+      }
+      if (!active) return;
+      setLayout(saved ? adapt(saved, cols) : defaults(cols));
+      setStatus('ready');
     }
-    setLayout(draft);
-    setDraft(null);
+    load().catch(() => { if (active) setStatus('loadError'); });
+    return () => { active = false; };
+  }, [portfolioId, cols, retry]);
+
+  async function save() {
+    if (!draft || saving) return;
+    setStatus('saving');
+    try {
+      const saved = await savePortfolioLayout(portfolioId, pack(cols, draft));
+      setLayout(adapt(saved, cols));
+      setDraft(null);
+      setStatus('ready');
+    } catch {
+      setStatus('saveError');
+    }
   }
 
   return <div className="holdings" data-editing={editing}>
     <div className="portfolio-tools">
       {editing ? <>
         <span>상단을 끌어 이동 · 오른쪽 아래로 크기 조절</span>
-        <button onClick={() => setDraft(defaults(cols))}><RotateCcw size={14} />기본 배치</button>
-        <button onClick={() => setDraft(null)}>취소</button>
-        <button className="apply-layout" onClick={save}>배치 저장</button>
-      </> : <button onClick={() => setDraft(layout)}><PanelsTopLeft size={15} />배치 편집</button>}
+        <button disabled={saving} onClick={() => setDraft(defaults(cols))}><RotateCcw size={14} />기본 배치</button>
+        <button disabled={saving} onClick={() => { setDraft(null); setStatus("ready"); }}>취소</button>
+        <button className="apply-layout" disabled={saving} onClick={save}>{saving ? "저장 중…" : "배치 저장"}</button>
+      </> : <button disabled={status !== "ready"} onClick={() => setDraft(layout)}><PanelsTopLeft size={15} />배치 편집</button>}
     </div>
-    {error && <p role="alert">브라우저 저장소를 사용할 수 없어 현재 화면에만 적용했습니다.</p>}
+    {status === 'loadError' && <p role="alert">계정 배치를 불러오지 못했습니다. <button onClick={() => setRetry(n => n + 1)}>다시 시도</button></p>}
+    {status === 'saveError' && <p role="alert">저장하지 못했습니다. 배치 저장을 다시 눌러 주세요.</p>}
     {width > 0 && <GridLayout width={width} cols={cols} rowHeight={20} margin={[12, 12]}
       containerPadding={[0, 0]} layout={draft ?? layout}
-      isDraggable={editing} isResizable={editing} draggableHandle=".card-grip"
+      isDraggable={editing && !saving} isResizable={editing && !saving} draggableHandle=".card-grip"
       onDragStop={next => setDraft(next)} onResizeStop={next => setDraft(next)}>
       {Children.toArray(children).map((child, i) => (
         <div key={ids[i]} data-card={ids[i]} className="portfolio-slot">
@@ -97,6 +137,6 @@ export function PortfolioGrid({ children, portfolioId }: { children: ReactNode; 
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, []);
-  const key = 'portfolio-layout:v1:' + portfolioId + ':' + cols;
-  return <div ref={ref}>{width > 0 && <Cards width={width} key={key} cols={cols} storageKey={key}>{children}</Cards>}</div>;
+  const key = portfolioId + ':' + cols;
+  return <div ref={ref}>{width > 0 && <Cards width={width} key={key} cols={cols} portfolioId={portfolioId}>{children}</Cards>}</div>;
 }

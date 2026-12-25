@@ -189,6 +189,9 @@ const ChartLegend = ({
   );
 };
 
+const emptyTransactions: TransactionResponse[] = [];
+const emptyStocks: StockWithPrice[] = [];
+
 interface PortfolioAnalysisProps {
   stockPrices?: Record<string, StockPrice>;
   embedded?: boolean;
@@ -225,8 +228,8 @@ export function PortfolioAnalysis({
 
   // props가 있으면 그대로 사용, 없으면 내부 상태 사용
   const positions = isControlled ? positionsProp : positionsInternal;
-  const transactions = isControlled ? (transactionsProp ?? []) : transactionsInternal;
-  const stocks = isControlled ? (stocksProp ?? []) : stocksInternal;
+  const transactions = isControlled ? (transactionsProp ?? emptyTransactions) : transactionsInternal;
+  const stocks = isControlled ? (stocksProp ?? emptyStocks) : stocksInternal;
   const loading = isControlled ? (isLoadingProp ?? false) : (loadingInternal || stocksLoadingInternal);
 
   // 배당 데이터 fetch (portfolioId가 결정되거나 보유 종목 구성이 바뀌면 실행)
@@ -238,10 +241,11 @@ export function PortfolioAnalysis({
   );
   useEffect(() => {
     if (!activePortfolioId) return;
+    let current = true;
     getDividendsByPortfolio(activePortfolioId)
-      .then((res) => setDividendMap(res.data.data ?? {}))
-      .catch(() => setDividendMap({}));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      .then((res) => { if (current) setDividendMap(res.data.data ?? {}); })
+      .catch(() => { if (current) setDividendMap({}); });
+    return () => { current = false; };
   }, [activePortfolioId, holdingsKey]);
 
   const fetchPortfolios = useCallback(async () => {
@@ -295,19 +299,19 @@ export function PortfolioAnalysis({
   }, [fetchPositions, fetchTransactions]);
 
   // 실시간(SSE) 시세 → 포지션 embed 종가 → stocks 목록 종가 순으로 fallback
-  const getCurrentPrice = (pos: PortfolioItemResponse): number | null => {
+  const getCurrentPrice = useCallback((pos: PortfolioItemResponse): number | null => {
     const live = stockPrices?.[pos.stockCd];
     if (live) return live.currentPrice;
     if (pos.closePrice != null) return pos.closePrice;
     const stock = stocks.find((s) => s.stockCd === pos.stockCd);
     return stock?.closePrice || null;
-  };
+  }, [stockPrices, stocks]);
 
-  function getDisplayName(pos: PortfolioItemResponse): string {
+  const getDisplayName = useCallback((pos: PortfolioItemResponse): string => {
     const stock = stocks.find((s) => s.stockCd === pos.stockCd);
     if (pos.currency === "KRW") return stock?.stockNmKo || stock?.stockNm || pos.stockCd;
     return pos.stockCd;
-  }
+  }, [stocks]);
 
   const fmtConverted = useCallback((amount: number): string => {
     if (currency === "KRW") {
@@ -362,7 +366,7 @@ export function PortfolioAnalysis({
     const rawValue = price ? price * pos.holdQty : pos.buyAmount;
     const convertedValue = convert(rawValue, pos.currency);
     return { name: getDisplayName(pos), value: convertedValue, rawValue: convertedValue, currency };
-  }).sort((a, b) => b.value - a.value), [positions, stocks, stockPrices, convert, currency]);
+  }).sort((a, b) => b.value - a.value), [positions, getCurrentPrice, getDisplayName, convert, currency]);
 
   const dividendAllocation = useMemo<ChartItem[]>(() => {
     return positions
@@ -381,7 +385,7 @@ export function PortfolioAnalysis({
         return { name: getDisplayName(pos), value: converted, rawValue: converted, currency, nextExDate, nextPaymentDate };
       })
       .sort((a, b) => b.value - a.value);
-  }, [dividendMap, positions, convert, currency]);
+  }, [dividendMap, positions, getDisplayName, convert, currency]);
 
   const sectorAllocation = useMemo<ChartItem[]>(() => {
     const map: Record<string, ChartItem> = {};
@@ -399,7 +403,7 @@ export function PortfolioAnalysis({
       }
     });
     return Object.values(map).sort((a, b) => b.value - a.value);
-  }, [positions, stocks, stockPrices, convert, currency]);
+  }, [positions, stocks, getCurrentPrice, convert, currency]);
 
   const hasBothCurrencies = usdCount > 0 && krwCount > 0;
   const exchangeNote = hasBothCurrencies ? `(환율 ${EXCHANGE_RATE.toLocaleString()}원 기준 환산)` : "";

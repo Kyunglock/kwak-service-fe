@@ -1,0 +1,16 @@
+import api from "@/app/utils/apiClient";
+import type { MarketQuestionFollowUp, MarketQuestionSource } from "@/app/types";
+
+export type Turn = {
+  question: string;
+  answer: string;
+  portfolioId?: number;
+  scope?: string;
+  analysis?: string;
+  sources?: MarketQuestionSource[];
+  followUp?: MarketQuestionFollowUp | null;
+};
+
+export type Summary = { id: string; question: string; timestamp: number };
+export const conversationPath = "/api/v1/qa/conversations";
+export const appendTurn = (id: string, turn: Turn) => api.post(conversationPath + "/" + id, turn);

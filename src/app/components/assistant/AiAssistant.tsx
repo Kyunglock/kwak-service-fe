@@ -14,6 +14,8 @@ import { askMarketQuestion } from "@/app/services/marketQuestionService";
 import { SUPPORTED_QUESTIONS_GUIDE, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 import { MiniPortfolio } from "./MiniPortfolio";
+import { ConversationHistory } from "./ConversationHistory";
+import { appendTurn, type Turn } from "@/app/services/conversationService";
 import type { StockPrice } from "@/app/types";
 
 /** 서버 상한(4MB)과 맞춘다 — 올리기 전에 걸러 왕복을 줄인다. */
@@ -58,6 +60,10 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
   const [portfolioId, setPortfolioId] = useState<number>(0);
   const [portfolioLoaded, setPortfolioLoaded] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [conversation, setConversation] = useState("");
+  const [writing, setWriting] = useState(0);
+  const [historyError, setHistoryError] = useState(false);
+  const writes = useRef(Promise.resolve());
   const [input, setInput] = useState("");
   // 되물은 질문의 문맥. 다음 입력 한 번에만 쓰고 바로 잊는다
   const [followUp, setFollowUp] = useState<MarketQuestionFollowUp | null>(null);
@@ -178,6 +184,38 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
     setActive(name);
     setShowResults(showOnMobile);
   };
+  function record(turn: Turn) {
+    const id = conversation || crypto.randomUUID();
+    setConversation(id);
+    setWriting(n => n + 1);
+    writes.current = writes.current
+      .then(async () => { await appendTurn(id, { ...turn, portfolioId, scope }); })
+      .catch(() => setHistoryError(true))
+      .finally(() => setWriting(n => n - 1));
+  }
+
+  function openConversation(id: string, turns: Turn[]) {
+    const last = turns[turns.length - 1];
+    if (last?.portfolioId && portfolios.some(p => p.portfolioId === last.portfolioId)) {
+      setPortfolioId(last.portfolioId);
+    }
+    setConversation(id);
+    setHistoryError(false);
+    setScope(last?.scope || "");
+    setFollowUp(last?.followUp ?? null);
+    setActive("");
+    setPanels([]);
+    setShowResults(false);
+    setSavedCodes([]);
+    setInput("");
+    setInputError(null);
+    clearImage();
+    setMessages(turns.flatMap<Message>(turn => [
+      { id: nextId(), role: "user", text: turn.question },
+      { id: nextId(), role: "assistant", kind: "text", text: turn.answer,
+        sources: turn.sources, analysis: turn.analysis },
+    ]));
+  }
   const send = async (overrideText?: string) => {
     if (pending) return;
     const text = (overrideText ?? input).trim();
@@ -204,6 +242,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
     if (analysis && !file && (stockAnalysis === "매수 미리보기" || !/매수|매도|샀어|팔았/.test(text))) {
       push({ id: nextId(), role: "user", text });
       push({ id: nextId(), role: "assistant", kind: "text", text: analysis + " 탭을 열었어요.", analysis });
+      record({ question: text, answer: analysis + " 탭을 열었어요.", analysis });
       openPanel(analysis);
       setInput("");
       setInputError(null);
@@ -256,6 +295,8 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
           route === "ambiguous" ? { portfolioId: portfolioId || undefined, stockCd: scope || undefined } : undefined,
         );
         setFollowUp(res.data.data.followUp ?? null);
+        const { answer, sources, followUp: nextFollowUp } = res.data.data;
+        record({ question: text, answer, sources, followUp: nextFollowUp });
         push({
           id: nextId(),
           role: "assistant",
@@ -349,6 +390,8 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
           setShowResults(false);
           setFollowUp(null);
           setMessages([]);
+          setConversation("");
+          setHistoryError(false);
           setSavedCodes([]);
         }}
       >
@@ -482,6 +525,8 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
         </div>
       )}
       <div className="desk-panel flex flex-col min-w-0 h-[calc(100dvh-7rem)] lg:h-[calc(100dvh-3rem)]">
+        <ConversationHistory current={conversation} disabled={pending || writing > 0 || !portfolioLoaded} onOpen={openConversation} />
+        {historyError && <p role="alert" className="mb-2 text-xs text-destructive">일부 질문을 대화 기록에 저장하지 못했습니다.</p>}
         {!isEmpty && <div className="mb-3">{picker}</div>}
         {portfolioLoaded && portfolios.length === 0 && (
           <div className="mb-3 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning flex-shrink-0">

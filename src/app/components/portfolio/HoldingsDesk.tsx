@@ -9,7 +9,7 @@ type Props = {
   positions: PortfolioItemResponse[];
   transactions: TransactionResponse[];
   stockPrices?: Record<string, StockPrice>;
-  children: ReactNode;
+  children: (history: TransactionResponse[]) => ReactNode;
 };
 const palette = ['#255ee5', '#539de3', '#8264ce', '#94afd8', '#17a5a2', '#fa9565'];
 function Spark({ values }: { values: number[] }) {
@@ -37,6 +37,11 @@ export function HoldingsDesk({ positions, transactions, stockPrices, children }:
   const fmt = (v: number) =>
     v.toLocaleString(currency === 'USD' ? 'en-US' : 'ko-KR', { style: 'currency', currency });
   const [selected, select] = useState('');
+  const [detail, setDetail] = useState(false);
+  function showDetail(code: string) {
+    select(code);
+    setDetail(true);
+  }
   const [sector, setSector] = useState(true);
   const [months, setMonths] = useState(3);
   const [detailMonths, setDetailMonths] = useState(1);
@@ -274,10 +279,10 @@ export function HoldingsDesk({ positions, transactions, stockPrices, children }:
                 <tr
                   key={p.stockCd}
                   className={selected === p.stockCd ? 'bg-accent' : ''}
-                  onClick={() => select(p.stockCd)}
+                  onClick={() => showDetail(p.stockCd)}
                 >
                   <td>
-                    <button className="font-semibold" onClick={() => select(p.stockCd)}>
+                    <button className="font-semibold">
                       <span className="stock-mark">{p.stockCd.slice(0, 1)}</span> {p.name}{' '}
                       {p.name !== p.stockCd && <small>{p.stockCd}</small>}
                     </button>
@@ -313,14 +318,14 @@ export function HoldingsDesk({ positions, transactions, stockPrices, children }:
       </section>
       <section className="desk-panel tx">
         <div className="desk-tabs mb-3">
-          <button aria-pressed={!item} onClick={() => select('')}>
+          <button aria-pressed={!detail || !item} onClick={() => setDetail(false)}>
             매매 내역
           </button>
-          <button aria-pressed={!!item} onClick={() => select(selected || rows[0].stockCd)}>
+          <button aria-pressed={detail && !!item} onClick={() => showDetail(item?.stockCd ?? rows[0].stockCd)}>
             종목 상세
           </button>
         </div>
-        {item ? (
+        {detail && item ? (
           <>
             <h3>
               {item.name}{' '}
@@ -339,7 +344,15 @@ export function HoldingsDesk({ positions, transactions, stockPrices, children }:
             </p>
           </>
         ) : (
-          children
+          <>
+            {item && (
+              <div className="mb-3 flex items-center justify-between gap-2 text-sm">
+                <strong>{item.name} 매매 내역</strong>
+                <button className="text-primary" onClick={() => select('')}>전체 내역 보기</button>
+              </div>
+            )}
+            {children(item ? transactions.filter(tx => tx.stockCd === item.stockCd) : transactions)}
+          </>
         )}
       </section>
     </div>

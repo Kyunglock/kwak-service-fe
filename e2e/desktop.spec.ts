@@ -139,6 +139,15 @@ test('포트폴리오, 요청 기반 분석 탭과 예측 배지', async ({ page
   await expect(page.locator('.holdings tbody').first().locator('tr')).toHaveCount(7);
   await page.locator('.holdings tbody tr').first().click();
   await expect(page.locator('.tx h3')).toContainText('AMD');
+  const history = page.locator('.tx tbody tr');
+  for (const code of ['AMD', 'NVDA']) {
+    await page.locator('.holdings tbody tr').filter({ hasText: code }).click();
+    await page.getByRole('button', { name: '매매 내역', exact: true }).click();
+    await expect(history).toHaveCount(1);
+    await expect(history).toContainText(code);
+  }
+  await page.getByRole('button', { name: '전체 내역 보기' }).click();
+  await expect(history).toHaveCount(7);
   await page.locator('nav').getByText('AI 어시스턴트').click();
   await expect(page.locator('.ai-solo')).toBeVisible();
   for (const text of ['배당 분석해줘', '리밸런싱 제안해줘', '배당 분석해줘']) {

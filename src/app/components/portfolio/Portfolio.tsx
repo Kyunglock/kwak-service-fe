@@ -156,9 +156,9 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
     [currentPortfolioId],
   );
 
-  const history = (
+  const renderHistory = (history: TransactionResponse[]) => (
     <TradeHistoryList
-      transactions={transactions}
+      transactions={history}
       stocks={stocks}
       onEdit={setEditingTransaction}
       onDelete={handleDeleteTransaction}
@@ -256,10 +256,10 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
             transactions={transactions}
             stockPrices={stockPrices}
           >
-            {history}
+            {renderHistory}
           </HoldingsDesk>
         ) : (
-          history
+          renderHistory(transactions)
         ))}
     </div>
   );

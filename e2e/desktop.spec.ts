@@ -246,3 +246,42 @@ test('모호한 입력은 매매 초안 대신 명령 검색을 요청하고 예
   await expect(page.getByText(/이렇게 물어봐 주세요/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('카드 크기와 위치를 저장하고 기본 배치로 복원한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  await page.setViewportSize({ width: 1650, height: 1100 });
+  await page.goto('/?tab=portfolio');
+  const card = page.locator('[data-card="trend"]');
+  const edit = page.getByRole('button', { name: '배치 편집' });
+  await edit.click();
+  const original = (await card.boundingBox())!;
+  const drag = async (selector: string, dx: number, dy: number) => {
+    const handle = card.locator(selector);
+    await handle.hover();
+    const b = (await handle.boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2 + dy, { steps: 14 });
+    await page.mouse.up();
+  };
+  await drag('.react-resizable-handle', -240, 64);
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeLessThan(original.width - 100);
+  await expect.poll(async () => (await card.boundingBox())!.height).toBeGreaterThan(original.height + 30);
+  await drag('.card-grip', 220, 0);
+  await expect.poll(async () => (await card.boundingBox())!.x).toBeGreaterThan(original.x + 100);
+  await page.getByText('배치 저장', { exact: true }).click();
+  await page.reload();
+  await expect(card).toBeVisible();
+  expect((await card.boundingBox())!.width).toBeLessThan(original.width - 100);
+  expect((await card.boundingBox())!.x).toBeGreaterThan(original.x + 100);
+  await edit.click();
+  await page.getByText('기본 배치', { exact: true }).click();
+  await page.getByText('배치 저장', { exact: true }).click();
+  await expect.poll(async () => (await card.boundingBox())!.width).toBe(original.width);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeLessThan(390);
+  await edit.click();
+  await expect(page.locator('.card-grip')).toHaveCount(5);
+  await page.getByRole('button', { name: '취소', exact: true }).click();
+  await expect(page.locator('.card-grip')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

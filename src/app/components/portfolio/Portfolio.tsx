@@ -252,6 +252,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         (positions.length ? (
           <HoldingsDesk
             key={currentPortfolioId}
+            portfolioId={currentPortfolioId}
             positions={positions}
             transactions={transactions}
             stockPrices={stockPrices}

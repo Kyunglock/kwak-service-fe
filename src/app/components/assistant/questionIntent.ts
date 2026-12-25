@@ -71,14 +71,12 @@ export function detectQuestionIntent(text: string): boolean {
  * 입력을 어느 경로로 보낼지 정한다.
  * 되묻기에 답하는 중(hasFollowUp)이면 "어제", "애플" 같은 짧은 답도 질문 경로로 보낸다 —
  * 트리거에 안 걸려 매매기록으로 새면 "매매 내역을 찾지 못했다"가 뜬다.
- * 단, 이미지나 매매기록 문장이면 사용자가 하던 이야기를 접고 기록하려는 것으로 본다.
+ * 단, 매매기록 문장이면 사용자가 하던 이야기를 접고 기록하려는 것으로 본다.
  */
 export function routeInput(input: {
   text: string;
-  hasImage: boolean;
   hasFollowUp: boolean;
 }): "question" | "trade" | "ambiguous" {
-  if (input.hasImage) return "trade";
   if (looksLikeTrade(input.text)) return "trade";
   if (input.hasFollowUp) return "question";
   if (detectQuestionIntent(input.text)) return "question";

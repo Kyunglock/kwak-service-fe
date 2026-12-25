@@ -7,12 +7,12 @@ import { detectQuestionIntent, isHoldingsNewsQuestion, looksLikeQuestion, routeI
 describe("detectQuestionIntent", () => {
   it.each(["어제 미장어땠어?", "오늘 미장 어땠어?", "미국 증시 오늘 요약해줘", "어제나 오늘 미장어땠어?"])(
     "%s 질문을 포트폴리오 없이 시황 경로로 보낸다",
-    (text) => expect(routeInput({ text, hasImage: false, hasFollowUp: false })).toBe("question"),
+    (text) => expect(routeInput({ text, hasFollowUp: false })).toBe("question"),
   );
 
   it.each(["구글", "규글?", "어제 규글 어땠어?", "어제 구글 어땠어?", "구글은 어제 어땠어?", "구글 어때?", "GOOGL 어제 어땠어?"])(
     "%s를 시황 질문으로 보낸다",
-    (text) => expect(routeInput({ text, hasImage: false, hasFollowUp: false })).toBe("question"),
+    (text) => expect(routeInput({ text, hasFollowUp: false })).toBe("question"),
   );
 
   it.each(["내가 가진 종목들 하루사이에 있었던 일 알려줘", "보유 종목 하루 뉴스", "보유종하루뉴스", "내 주식 24시간 소식"])(
@@ -21,7 +21,7 @@ describe("detectQuestionIntent", () => {
   );
 
   it("구글 매매 기록은 매매 경로를 유지한다", () => {
-    expect(routeInput({ text: "어제 구글 2주 샀어", hasImage: false, hasFollowUp: false })).toBe("trade");
+    expect(routeInput({ text: "어제 구글 2주 샀어", hasFollowUp: false })).toBe("trade");
   });
 
   it("미장 매매 기록은 브리핑으로 처리하지 않는다", () => {
@@ -108,8 +108,8 @@ describe("looksLikeQuestion", () => {
 });
 
 describe("routeInput", () => {
-  const route = (text: string, hasFollowUp = false, hasImage = false) =>
-    routeInput({ text, hasFollowUp, hasImage });
+  const route = (text: string, hasFollowUp = false) =>
+    routeInput({ text, hasFollowUp });
 
   it("되묻기에 답하는 중이면 짧은 답도 질문 경로로 보낸다", () => {
     expect(route("어제", true)).toBe("question");
@@ -117,9 +117,8 @@ describe("routeInput", () => {
     expect(route("최근 3개월", true)).toBe("question");
   });
 
-  it("되묻기 중이어도 매매기록 문장이나 이미지는 매매기록으로 보낸다", () => {
+  it("되묻기 중이어도 매매기록 문장은 매매기록으로 보낸다", () => {
     expect(route("어제 애플 10주를 230달러에 샀어", true)).toBe("trade");
-    expect(route("", true, true)).toBe("trade");
   });
 
   it("되묻기 중이 아니면 기존 트리거 판단을 따른다", () => {

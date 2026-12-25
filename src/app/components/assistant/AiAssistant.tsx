@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, ExternalLink, ImagePlus, Loader2, TriangleAlert, X } from "lucide-react";
+import { ArrowUp, ExternalLink, Loader2, TriangleAlert, X } from "lucide-react";
 import type {
   MarketQuestionFollowUp,
   MarketQuestionSource,
@@ -9,7 +9,7 @@ import type {
   TradeDraftResponse,
 } from "@/app/types";
 import { getPortfoliosByUser, getPortfolioDetail } from "@/app/services/portfolioService";
-import { captureTradeImage, captureTradeText } from "@/app/services/tradeCaptureService";
+import { captureTradeText } from "@/app/services/tradeCaptureService";
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
 import { SUPPORTED_QUESTIONS_GUIDE, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
@@ -18,15 +18,11 @@ import { ConversationHistory } from "./ConversationHistory";
 import { appendTurn, type Turn } from "@/app/services/conversationService";
 import type { StockPrice } from "@/app/types";
 
-/** 서버 상한(4MB)과 맞춘다 — 올리기 전에 걸러 왕복을 줄인다. */
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"];
-
 import { AnalysisPanel } from "./AnalysisPanel";
 const EXAMPLES = ["보유 종목 하루 뉴스", "배당 분석해줘", "투자 성향을 점검해 줘", "리밸런싱 제안해줘"];
 
 type Message =
-  | { id: string; role: "user"; text: string; imageUrl?: string }
+  | { id: string; role: "user"; text: string }
   | {
       id: string;
       role: "assistant";
@@ -67,12 +63,8 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
   const [input, setInput] = useState("");
   // 되물은 질문의 문맥. 다음 입력 한 번에만 쓰고 바로 잊는다
   const [followUp, setFollowUp] = useState<MarketQuestionFollowUp | null>(null);
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [inputError, setInputError] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const chatRef = useRef<HTMLDivElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLElement>(null);
@@ -89,8 +81,6 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
     viewport.addEventListener("resize", resize);
     return () => viewport.removeEventListener("resize", resize);
   }, []);
-  // 미리보기용 objectURL 은 컴포넌트가 사라질 때 함께 해제한다
-  const objectUrlsRef = useRef<string[]>([]);
 
   useEffect(() => {
     getPortfoliosByUser()
@@ -106,11 +96,6 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
   }, []);
 
   useEffect(() => {
-    const urls = objectUrlsRef.current;
-    return () => urls.forEach((url) => URL.revokeObjectURL(url));
-  }, []);
-
-  useEffect(() => {
     const chat = chatRef.current;
     if (chat && chat.clientHeight) chat.scrollTop = chat.scrollHeight;
   }, [messages, pending, showResults]);
@@ -118,32 +103,6 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
   const push = useCallback((message: Message) => {
     setMessages((prev) => [...prev, message]);
   }, []);
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    setInputError(null);
-    if (!file) return;
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      setInputError("png, jpg, webp, gif 이미지만 올릴 수 있어요.");
-      e.target.value = "";
-      return;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setInputError("이미지는 4MB 이하만 올릴 수 있어요.");
-      e.target.value = "";
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    objectUrlsRef.current.push(url);
-    setImageFile(file);
-    setImagePreview(url);
-  };
-
-  const clearImage = () => {
-    setImageFile(null);
-    setImagePreview(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
 
   const [stocks, setStocks] = useState<PortfolioItemResponse[]>([]);
   const [stockStatus, setStockStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -208,8 +167,6 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
     setShowResults(false);
     setSavedCodes([]);
     setInput("");
-    setInputError(null);
-    clearImage();
     setMessages(turns.flatMap<Message>(turn => [
       { id: nextId(), role: "user", text: turn.question },
       { id: nextId(), role: "assistant", kind: "text", text: turn.answer,
@@ -219,8 +176,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
   const send = async (overrideText?: string) => {
     if (pending) return;
     const text = (overrideText ?? input).trim();
-    const file = imageFile;
-    if (!text && !file) return;
+    if (!text) return;
     const stockAnalysis = scope && !(mentionsAlphabet(text) && /수익률/.test(text))
       ? /매수.*미리보기/.test(text)
         ? "매수 미리보기"
@@ -239,20 +195,18 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
           : /투자.*성향|성향.*점검/.test(text)
             ? "투자 성향 점검"
             : "";
-    if (analysis && !file && (stockAnalysis === "매수 미리보기" || !/매수|매도|샀어|팔았/.test(text))) {
+    if (analysis && (stockAnalysis === "매수 미리보기" || !/매수|매도|샀어|팔았/.test(text))) {
       push({ id: nextId(), role: "user", text });
       push({ id: nextId(), role: "assistant", kind: "text", text: analysis + " 탭을 열었어요.", analysis });
       record({ question: text, answer: analysis + " 탭을 열었어요.", analysis });
       openPanel(analysis);
       setInput("");
-      setInputError(null);
       setFollowUp(null);
       return;
     }
 
-    // 이미지가 있으면 항상 매매기록 경로(스크린샷은 질문일 수 없다).
     // 되묻기에 답하는 중이면 짧은 답도 질문 경로로 간다(routeInput 참고).
-    const route = routeInput({ text, hasImage: !!file, hasFollowUp: !!followUp });
+    const route = routeInput({ text, hasFollowUp: !!followUp });
     const isQuestion = route !== "trade";
     const holdingsNews = isQuestion && isHoldingsNewsQuestion(text);
     const carriedFollowUp = isQuestion && !holdingsNews ? followUp : null;
@@ -271,17 +225,11 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
     push({
       id: nextId(),
       role: "user",
-      text: text || "(화면 캡처)",
-      imageUrl: imagePreview ?? undefined,
+      text,
     });
     setInput("");
-    setInputError(null);
     // 문맥은 이번 한 번만 — 답이 또 되묻기면 응답의 followUp 으로 다시 채워진다
     setFollowUp(null);
-    // 파일 핸들은 요청에 쓰이므로 미리보기 URL은 남기고 선택만 해제한다
-    setImageFile(null);
-    setImagePreview(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
     setPending(true);
 
     try {
@@ -307,10 +255,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
         return;
       }
 
-      // 이미지가 있으면 이미지를 우선한다 — 스크린샷 쪽이 정보량이 많다
-      const res = file
-        ? await captureTradeImage(portfolioId, file)
-        : await captureTradeText(portfolioId, text);
+      const res = await captureTradeText(portfolioId, text);
       const draft = res.data.data;
 
       if (draft.items.length === 0) {
@@ -320,7 +265,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
           id: nextId(),
           role: "assistant",
           kind: "text",
-          text: !file && looksLikeQuestion(text) ? SUPPORTED_QUESTIONS_GUIDE : draft.notice,
+          text: looksLikeQuestion(text) ? SUPPORTED_QUESTIONS_GUIDE : draft.notice,
         });
       } else {
         push({
@@ -424,23 +369,6 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
 
   const composer = (
     <div className="space-y-2">
-      {imagePreview && (
-        <div className="relative inline-block">
-          <img
-            src={imagePreview}
-            alt="첨부한 화면 캡처"
-            className="max-h-32 rounded-lg border border-border"
-          />
-          <button
-            type="button"
-            onClick={clearImage}
-            className="absolute top-1 right-1 p-1 rounded-md bg-card text-muted-foreground hover:text-foreground"
-            aria-label="이미지 제거"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
 
       {followUp && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-1.5">
@@ -475,27 +403,11 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
           }
           className="w-full bg-transparent px-4 pt-3 pb-1 text-sm text-foreground placeholder-faint-foreground resize-none focus:outline-none disabled:opacity-60"
         />
-        <div className="flex items-center justify-between px-3 pb-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={ALLOWED_IMAGE_TYPES.join(",")}
-            onChange={handleFileChange}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={pending}
-            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-accent disabled:opacity-50 transition-colors"
-          >
-            <ImagePlus className="w-4 h-4" />
-            화면 캡처
-          </button>
+        <div className="flex items-center justify-end px-3 pb-2">
           <button
             type="button"
             onClick={() => send()}
-            disabled={pending || (!input.trim() && !imageFile)}
+            disabled={pending || !input.trim()}
             className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary hover:bg-primary-strong disabled:opacity-40 disabled:hover:bg-primary-strong text-primary-foreground transition-colors"
             aria-label="보내기"
           >
@@ -503,8 +415,6 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
           </button>
         </div>
       </div>
-
-      {inputError && <p className="text-xs text-destructive px-1">{inputError}</p>}
     </div>
   );
 
@@ -565,13 +475,6 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
                 m.role === "user" ? (
                   <div key={m.id} className="flex justify-end">
                     <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm text-primary-foreground space-y-2">
-                      {m.imageUrl && (
-                        <img
-                          src={m.imageUrl}
-                          alt="첨부한 화면 캡처"
-                          className="max-h-48 rounded-lg border border-primary/40"
-                        />
-                      )}
                       <p className="whitespace-pre-wrap break-words">{m.text}</p>
                     </div>
                   </div>
@@ -608,7 +511,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
             {/* 입력창 */}
             <div className="desk-tabs ai-examples">
               {examples.map((x, i) => (
-                <button key={x} disabled={pending || !!imageFile} onClick={() => send(x)}>
+                <button key={x} disabled={pending} onClick={() => send(x)}>
                   <span className="lg:hidden">{quickLabels[i]}</span>
                   <span className="hidden lg:inline">{x}</span>
                 </button>

@@ -18,6 +18,9 @@ import { ConversationHistory } from "./ConversationHistory";
 import { appendTurn, type Turn } from "@/app/services/conversationService";
 import type { StockPrice } from "@/app/types";
 
+import { getDividendHistory } from "@/app/services/marketDividendService";
+import type { TransactionResponse } from "@/app/types";
+import { asksReceivedDividends, receivedAnswer } from "./receivedDividends";
 import { AnalysisPanel } from "./AnalysisPanel";
 const EXAMPLES = ["보유 종목 하루 뉴스", "배당 분석해줘", "투자 성향을 점검해 줘", "리밸런싱 제안해줘"];
 
@@ -186,6 +189,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
             ? "종목 개요"
             : ""
       : "";
+    const received = asksReceivedDividends(text);
     const analysis = stockAnalysis
       ? scope + " · " + stockAnalysis
       : /리밸런|비중.*(조정|변경|분석)/.test(text)
@@ -195,7 +199,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
           : /투자.*성향|성향.*점검/.test(text)
             ? "투자 성향 점검"
             : "";
-    if (analysis && (stockAnalysis === "매수 미리보기" || !/매수|매도|샀어|팔았/.test(text))) {
+    if (!received && analysis && (stockAnalysis === "매수 미리보기" || !/매수|매도|샀어|팔았/.test(text))) {
       push({ id: nextId(), role: "user", text });
       push({ id: nextId(), role: "assistant", kind: "text", text: analysis + " 탭을 열었어요.", analysis });
       record({ question: text, answer: analysis + " 탭을 열었어요.", analysis });
@@ -207,16 +211,16 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
 
     // 되묻기에 답하는 중이면 짧은 답도 질문 경로로 간다(routeInput 참고).
     const route = routeInput({ text, hasFollowUp: !!followUp });
-    const isQuestion = route !== "trade";
+    const isQuestion = received || route !== "trade";
     const holdingsNews = isQuestion && isHoldingsNewsQuestion(text);
     const carriedFollowUp = isQuestion && !holdingsNews ? followUp : null;
 
-    if ((!isQuestion || holdingsNews) && !portfolioId) {
+    if ((!isQuestion || holdingsNews || received) && !portfolioId) {
       push({
         id: nextId(),
         role: "assistant",
         kind: "text",
-        text: holdingsNews ? "보유 종목을 조회할 포트폴리오를 선택해 주세요." : "기록을 담을 포트폴리오를 준비하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.",
+        text: received ? "배당금을 조회할 포트폴리오를 선택해 주세요." : holdingsNews ? "보유 종목을 조회할 포트폴리오를 선택해 주세요." : "기록을 담을 포트폴리오를 준비하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.",
         tone: "error",
       });
       return;
@@ -233,6 +237,20 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
     setPending(true);
 
     try {
+      if (received) {
+        const trades: TransactionResponse[] = (await getPortfolioDetail(portfolioId)).data.data.transactions;
+        const codes = [...new Set(trades.map(t => t.stockCd))];
+        const history = [];
+        for (let i = 0; i < codes.length; i += 6) {
+          const batch = await Promise.all(codes.slice(i, i + 6).map(getDividendHistory));
+          for (const response of batch) history.push(...response.data.data);
+        }
+        const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+        const answer = receivedAnswer(trades, history, today);
+        record({ question: text, answer });
+        push({ id: nextId(), role: "assistant", kind: "text", text: answer });
+        return;
+      }
       if (isQuestion) {
         const res = await askMarketQuestion(
           route === "question" && scope && !holdingsNews && !carriedFollowUp && !text.includes(scope) && !isMarketBriefingQuestion(text) && !mentionsAlphabet(text)

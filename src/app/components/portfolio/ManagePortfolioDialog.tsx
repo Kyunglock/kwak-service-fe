@@ -95,14 +95,14 @@ export function ManagePortfolioDialog({
   };
 
   const confirmDeletePortfolio = async () => {
-    if (!deleteConfirmId) return;
+    if (!deleteConfirmId || submitting || portfolios.length <= 1) return;
     const targetId = deleteConfirmId;
     setDeleteConfirmId(null);
     setSubmitting(true);
     try {
       await removePortfolio(targetId);
+      if (editingPortfolioId === targetId) handleCancelEdit();
       onPortfolioDeleted(targetId);
-      onPortfolioChange();
     } catch {
       // apiClient 인터셉터에서 에러 처리됨
     } finally {
@@ -112,7 +112,7 @@ export function ManagePortfolioDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={(next) => { if (!submitting) onOpenChange(next); }}>
         <DialogContent className="max-w-[90vw] max-h-[80vh] overflow-y-auto bg-card border-border text-foreground">
           <DialogHeader>
             <DialogTitle className="text-foreground">포트폴리오 관리</DialogTitle>
@@ -139,6 +139,8 @@ export function ManagePortfolioDialog({
                   <div className="flex items-center gap-2">
                     <Button
                       size="sm"
+                      aria-label={portfolio.portfolioNm + " 수정"}
+                      disabled={submitting}
                       onClick={() => handleEditPortfolio(portfolio)}
                       className="bg-primary hover:bg-primary-strong"
                     >
@@ -147,6 +149,8 @@ export function ManagePortfolioDialog({
                     {portfolios.length > 1 && (
                       <Button
                         size="sm"
+                        aria-label={portfolio.portfolioNm + " 삭제"}
+                        disabled={submitting}
                         onClick={() => handleDeletePortfolio(portfolio.portfolioId)}
                         className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
                       >
@@ -223,7 +227,7 @@ export function ManagePortfolioDialog({
           <DialogHeader>
             <DialogTitle className="text-foreground">포트폴리오 삭제</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">이 포트폴리오와 모든 보유 종목을 삭제하시겠습니까?</p>
+          <p className="text-sm text-muted-foreground">‘{portfolios.find(p => p.portfolioId === deleteConfirmId)?.portfolioNm}’ 포트폴리오와 모든 보유 종목을 삭제하시겠습니까?</p>
           <div className="grid grid-cols-2 gap-2 mt-4">
             <Button
               variant="outline"

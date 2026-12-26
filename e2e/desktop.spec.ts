@@ -633,6 +633,9 @@ test('보유 종목 질문에서 순위와 관련 기사로 이어지고 피드�
   await expect(page.getByText(/상승 1 · 하락 1/)).toBeVisible();
   await ask('그중에 제일 안 좋은 건?');
   await expect(page.getByText(/등락률이 가장 낮은 종목/)).toContainText('NVDA');
+  await ask('왜 올랐어?');
+  await expect(page.getByText(/상승하지 않았어요/)).toContainText('20.00% 하락');
+  expect(requests).toEqual(['보유 종목 하루 뉴스']);
   await ask('왜 떨어졌어?');
   await expect(page.getByText(/NVDA · 최근 7일 관련 소식/)).toBeVisible();
   expect(requests).toEqual(['보유 종목 하루 뉴스', 'NVDA 최근 7일 뉴스와 주요 이슈 알려줘']);
@@ -681,4 +684,40 @@ test('검토한 표현은 사용자별 규칙을 적용하고 새 대화에서 �
   await ask('왜 떨어졌어?');
   await expect(page.getByText('어떤 종목인가요?')).toBeVisible();
   await expect(page.getByRole('button', { name: '내 포트폴리오 요약', exact: true })).toBeVisible();
+});
+
+test('둘 다 상승하면 최저 등락률 종목의 하락 전제를 정정하고 뉴스 요청을 생략한다', async ({ page }) => {
+  await mockDashboard(page);
+  let calls = 0;
+  let missing = false;
+  await page.route('**/portfolios/1/detail', route => route.fulfill({ json: { data: {
+    positions: ['GOOGL', 'QQQ'].map(stockCd => ({ stockCd, holdQty: 1, currency: 'USD' })), transactions: [],
+  } } }));
+  await page.route('**/qa/ask', route => {
+    calls++;
+    return route.fulfill({ json: { data: { answer: '기사' } } });
+  });
+  await page.route('**/history/batch?**', route => route.fulfill({ json: { data:
+    ['GOOGL', 'QQQ'].flatMap((stockCd, i) => (missing && i ? [1] : [8, 1]).map(offset => ({
+      stockCd, date: new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10),
+      close: offset === 8 ? (i ? 677.9 : 282.49) : (i ? 680.84 : 292.91),
+    }))),
+  } }));
+  await page.goto('/?tab=assistant');
+  const ask = async (text: string) => {
+    await page.getByLabel('메시지 입력').fill(text);
+    await page.getByLabel('메시지 입력').press('Enter');
+  };
+  await ask('보유 종목 요새 어때?');
+  await expect(page.getByText(/상승 2 · 하락 0/)).toBeVisible();
+  await ask('그중에 제일 안 좋은 건?');
+  await expect(page.getByText(/등락률이 가장 낮은 종목/)).toContainText('QQQ');
+  await ask('왜 떨어졌어?');
+  const correction = page.getByText(/하락하지 않았어요/);
+  await expect(correction).toContainText('0.43% 상승');
+  await expect(correction).toContainText('GOOGL의 등락률은 +3.69%');
+  missing = true;
+  await ask('하락 이유는?');
+  await expect(page.getByText(/QQQ의 비교 종가가 부족/)).toBeVisible();
+  expect(calls).toBe(1);
 });

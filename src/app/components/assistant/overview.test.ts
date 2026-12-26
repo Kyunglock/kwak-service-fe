@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvedIntent, movements, overviewIntent } from "./overview";
+import { approvedIntent, movements, overviewIntent, priceCorrection } from "./overview";
 
 describe("보유 종목 분석", () => {
   it.each(["내가 가진 종목들 요새 어때?", "내 포트폴리오 종목들 요새 어때?", "보유 종목 요새 어때?", "내 계좌 근황은?"])("%s", q => {
@@ -29,5 +29,21 @@ describe("보유 종목 분석", () => {
     const rules = [{ question: "내가 가진 종목 요새 알려줘", intent: "PORTFOLIO_OVERVIEW" as const }];
     expect(approvedIntent("보유 종목 요즘 알려주세요", rules)).toBe("PORTFOLIO_OVERVIEW");
     expect(approvedIntent("테슬라 요즘 알려주세요", rules)).toBeUndefined();
+  });
+});
+
+describe("후속 질문의 등락 전제 확인", () => {
+  it.each(["왜 떨어졌어?", "하락 이유는?", "왜 빠졌어?", "왜 내렸지?", "떨어진 이유 알려줘"])("%s", q => {
+    expect(overviewIntent(q, { days: 7, purpose: "worst", focus: "QQQ" })?.purpose).toBe("why");
+    expect(priceCorrection(q, 0.4337)).toContain("0.43% 상승");
+    expect(priceCorrection(q, -1)).toBeUndefined();
+  });
+  it("반대 방향과 보합도 정정한다", () => {
+    expect(priceCorrection("왜 올랐어?", -2)).toContain("2.00% 하락");
+    expect(priceCorrection("왜 올랐어?", 0)).toContain("보합");
+    expect(priceCorrection("왜 하락했어?", 0)).toContain("보합");
+  });
+  it.each(["관련 뉴스", "왜 덜 올랐어?", "왜 안 올랐어?", "왜 오르지 않았어?"])("방향을 단정하지 않는다 %s", q => {
+    expect(priceCorrection(q, -1)).toBeUndefined();
   });
 });

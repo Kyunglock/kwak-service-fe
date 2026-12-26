@@ -63,7 +63,11 @@ export type PortfolioLayout = {
 };
 
 export async function getPortfolioLayout(id: number): Promise<PortfolioLayout | null> {
-  const response = await apiClient.get(BASE_URL + '/' + id + '/layout');
+  // 배치 요청 도중 포트폴리오가 삭제될 수 있다. 404는 카드 영역에서만 처리한다.
+  const response = await apiClient.get(BASE_URL + '/' + id + '/layout', {
+    validateStatus: status => (status >= 200 && status < 300) || status === 404,
+  });
+  if (response.status === 404) throw new Error('포트폴리오 배치를 찾을 수 없습니다.');
   return response.data.data ?? null;
 }
 

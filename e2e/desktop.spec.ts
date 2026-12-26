@@ -522,3 +522,54 @@ test('추천 질문 주제를 바꾸거나 분석을 열어도 화면 아래로 
   await expect(page.locator('.ai-split textarea')).toBeInViewport();
   await checkPage();
 });
+for (const active of [true, false]) {
+  test((active ? '현재' : '다른') + ' 포트폴리오 삭제 후 남은 계좌만 표시하고 마지막 계좌는 보호한다', async ({ page }) => {
+    const errors = await mockDashboard(page);
+    const accounts = [{ portfolioId: 1, portfolioNm: '첫 계좌' }, { portfolioId: 2, portfolioNm: '둘째 계좌' }];
+    const target = active ? 1 : 2;
+    let finishLayout!: () => void;
+    const deleted = new Promise<void>(resolve => { finishLayout = resolve; });
+    const requests: string[] = [];
+    const data = (id: number) => ({
+      portfolioId: id, transactions: [],
+      positions: [{ stockCd: id === 1 ? 'AAPL' : 'NVDA', holdQty: 5, buyPrice: 80, buyAmount: 400, closePrice: 100, currency: 'USD' }],
+    });
+    await page.route('**/api/v1/portfolios**', async route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname.split('/portfolios')[1];
+      requests.push(request.method() + ' ' + path);
+      if (request.method() === 'DELETE') {
+        await route.fulfill({ status: 204 });
+        finishLayout();
+        return;
+      }
+      if (active && path === '/1/layout') {
+        await deleted;
+        return route.fulfill({ status: 404, json: { message: '삭제된 포트폴리오' } });
+      }
+      if (path === '/dashboard') return route.fulfill({ json: { data: { ...data(1), portfolios: accounts, activePortfolioId: 1 } } });
+      if (path === '/0/layout') return route.fulfill({ status: 404, json: { message: '포트폴리오를 찾을 수 없습니다.' } });
+      if (!path) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        return route.fulfill({ json: { data: accounts.filter(a => a.portfolioId !== target) } });
+      }
+      if (path === '/2/detail') return route.fulfill({ json: { data: data(2) } });
+      return route.fallback();
+    });
+    await page.goto('/?tab=portfolio');
+    await expect(page.locator('.holdings tbody')).toContainText('AAPL');
+    await expect.poll(() => requests.includes('GET /1/layout')).toBe(true);
+    await page.getByRole('button', { name: '관리', exact: true }).click();
+    await page.getByRole('button', { name: accounts[target - 1].portfolioNm + ' 삭제' }).click();
+    await page.getByRole('button', { name: '삭제', exact: true }).click();
+    await expect.poll(() => requests.includes('DELETE /' + target)).toBe(true);
+    await expect(page.getByRole('dialog').getByText(accounts[target - 1].portfolioNm)).toHaveCount(0);
+    await expect(page.getByRole('dialog').getByText('현재')).toBeVisible();
+    await expect(page.getByRole('button', { name: /계좌 삭제$/ })).toHaveCount(0);
+    await expect(page.locator('.holdings tbody')).toContainText(active ? 'NVDA' : 'AAPL');
+    await expect(page).toHaveURL(/tab=portfolio/);
+    expect(requests).not.toContain('GET /0/layout');
+    expect(requests.filter(r => r.endsWith('/detail'))).toEqual(active ? ['GET /2/detail'] : []);
+    expect(errors).toEqual([]);
+  });
+}

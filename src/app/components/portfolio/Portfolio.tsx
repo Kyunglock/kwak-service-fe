@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Briefcase, Plus, FolderOpen, Settings } from "lucide-react";
 import type { PortfolioResponse, StockPrice, PortfolioItemResponse, TransactionResponse } from "@/app/types";
 import {
@@ -48,12 +48,17 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
     volume: 0,
   }));
 
+  const latestRequest = useRef<symbol | null>(null);
+
   // 탭 최초 진입 — 1 call로 포트폴리오 목록 + positions + transactions 수신
   useEffect(() => {
+    const request = Symbol();
+    latestRequest.current = request;
     (async () => {
       setLoading(true);
       try {
         const res = await getPortfolioDashboard();
+        if (request !== latestRequest.current) return;
         const data = res.data.data;
         const list = data.portfolios ?? [];
         setPortfolios(list);
@@ -64,9 +69,10 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
       } catch {
         // apiClient 인터셉터에서 에러 처리됨
       } finally {
-        setLoading(false);
+        if (request === latestRequest.current) setLoading(false);
       }
     })();
+    return () => { latestRequest.current = null; };
   }, []);
 
   useEffect(() => {
@@ -79,23 +85,28 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
   // 포트폴리오 전환 — 1 call로 positions + transactions 동시 수신
   const fetchPortfolioDetail = useCallback(async (portfolioId: number) => {
     if (!portfolioId) return;
+    const request = Symbol();
+    latestRequest.current = request;
     setLoading(true);
     try {
       const res = await getPortfolioDetail(portfolioId);
+      if (request !== latestRequest.current) return;
       const data = res.data.data;
       setPositions(data.positions ?? []);
       setTransactions(data.transactions ?? []);
     } catch {
       // apiClient 인터셉터에서 에러 처리됨
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, []);
 
   const handlePortfolioSelect = useCallback(
     (portfolioId: number) => {
       setCurrentPortfolioId(portfolioId);
-      fetchPortfolioDetail(portfolioId);
+      setPositions([]);
+      setTransactions([]);
+      void fetchPortfolioDetail(portfolioId);
     },
     [fetchPortfolioDetail],
   );
@@ -148,12 +159,13 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
 
   const handlePortfolioDeleted = useCallback(
     (deletedId: number) => {
-      setPortfolios((prev) => prev.filter((p) => p.portfolioId !== deletedId));
-      if (currentPortfolioId === deletedId) {
-        setCurrentPortfolioId(0);
+      const remaining = portfolios.filter(p => p.portfolioId !== deletedId);
+      setPortfolios(remaining);
+      if (currentPortfolioId === deletedId && remaining.length) {
+        handlePortfolioSelect(remaining[0].portfolioId);
       }
     },
-    [currentPortfolioId],
+    [portfolios, currentPortfolioId, handlePortfolioSelect],
   );
 
   const renderHistory = (history: TransactionResponse[]) => (
@@ -249,7 +261,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         />
       ) : null}
       {!loading &&
-        (positions.length ? (
+        (currentPortfolioId && positions.length ? (
           <HoldingsDesk
             key={currentPortfolioId}
             portfolioId={currentPortfolioId}

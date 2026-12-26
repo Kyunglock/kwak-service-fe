@@ -793,6 +793,15 @@ for (const width of [320, 390, 1440]) {
 test('매매 팝업은 저장 후 닫히고 보유 내역을 갱신한다', async ({ page }) => {
   const errors = await mockDashboard(page);
   await page.goto('/?tab=portfolio');
+  const summary = page.locator('[data-card="summary"]');
+  await expect(summary).toContainText('$7,210.00');
+  const original = await summary.elementHandle();
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/portfolios/1/detail', async route => {
+    await waiting;
+    await route.fallback();
+  });
   await page.getByRole('button', { name: '매수/매도' }).click();
   const dialog = page.getByRole('dialog', { name: 'AI 어시스턴트' });
   await dialog.getByRole('textbox').fill('애플 2주 매수 단가 80달러');
@@ -803,7 +812,43 @@ test('매매 팝업은 저장 후 닫히고 보유 내역을 갱신한다', asyn
   });
   await dialog.getByRole('button', { name: '저장', exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(summary).toContainText('$7,210.00');
+  release();
   await expect(page.getByText('$7,410.00', { exact: true }).first()).toBeVisible();
+  expect(await original!.evaluate(el => el.isConnected)).toBe(true);
   expect(saves).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('포트폴리오 전환 중 기존 카드를 유지하고 늦은 응답을 무시한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  const portfolios = [1, 2, 3].map(portfolioId => ({ portfolioId, portfolioNm: '계좌' + portfolioId }));
+  const data = (id: number) => ({
+    portfolios, activePortfolioId: id, transactions: [],
+    positions: [{ stockCd: 'AAPL', holdQty: id, buyPrice: 80, buyAmount: 80 * id, currency: 'USD', closePrice: 100 }],
+  });
+  await page.route('**/portfolios/dashboard', r => r.fulfill({ json: { data: data(1) } }));
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/portfolios/2/detail', async r => {
+    await waiting;
+    await r.fulfill({ json: { data: data(2) } });
+  });
+  await page.route('**/portfolios/3/detail', r => r.fulfill({ json: { data: data(3) } }));
+  await page.goto('/?tab=portfolio');
+  const tab = (id: number) => page.getByRole('button', { name: '계좌' + id, exact: true });
+  const summary = page.locator('[data-card="summary"]');
+  await expect(summary).toContainText('$100.00');
+  await tab(2).click();
+  await expect(tab(2)).toHaveAttribute('aria-busy', 'true');
+  await expect(tab(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(summary).toContainText('$100.00');
+  await tab(3).click();
+  await expect(summary).toContainText('$300.00');
+  const late = page.waitForResponse(r => r.url().endsWith('/portfolios/2/detail'));
+  release();
+  await (await late).finished();
+  await expect(tab(3)).toHaveAttribute('aria-pressed', 'true');
+  await expect(summary).toContainText('$300.00');
   expect(errors).toEqual([]);
 });

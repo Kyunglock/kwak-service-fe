@@ -29,6 +29,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
   const [transactions, setTransactions] = useState<TransactionResponse[]>([]);
   const [tradeDialogStocks, setTradeDialogStocks] = useState<StockWithPrice[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pendingId, setPendingId] = useState<number | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isManagePortfolioOpen, setIsManagePortfolioOpen] = useState(false);
@@ -84,34 +85,28 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
     }
   }, [openTradeAfterPortfolio, currentPortfolioId]);
 
-  // 포트폴리오 전환 — 1 call로 positions + transactions 동시 수신
+  // 조회 중에는 기존 카드를 유지하고 최신 응답의 ID와 내역을 함께 반영한다.
   const fetchPortfolioDetail = useCallback(async (portfolioId: number) => {
     if (!portfolioId) return;
     const request = Symbol();
     latestRequest.current = request;
-    setLoading(true);
+    setPendingId(portfolioId);
     try {
       const res = await getPortfolioDetail(portfolioId);
       if (request !== latestRequest.current) return;
       const data = res.data.data;
+      setCurrentPortfolioId(portfolioId);
       setPositions(data.positions ?? []);
       setTransactions(data.transactions ?? []);
     } catch {
       // apiClient 인터셉터에서 에러 처리됨
     } finally {
-      if (request === latestRequest.current) setLoading(false);
+      if (request === latestRequest.current) {
+        setPendingId(null);
+        setLoading(false);
+      }
     }
   }, []);
-
-  const handlePortfolioSelect = useCallback(
-    (portfolioId: number) => {
-      setCurrentPortfolioId(portfolioId);
-      setPositions([]);
-      setTransactions([]);
-      void fetchPortfolioDetail(portfolioId);
-    },
-    [fetchPortfolioDetail],
-  );
 
   const handleTradeComplete = useCallback(async () => {
     await fetchPortfolioDetail(currentPortfolioId);
@@ -168,11 +163,14 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
     (deletedId: number) => {
       const remaining = portfolios.filter(p => p.portfolioId !== deletedId);
       setPortfolios(remaining);
-      if (currentPortfolioId === deletedId && remaining.length) {
-        handlePortfolioSelect(remaining[0].portfolioId);
+      if (currentPortfolioId === deletedId) {
+        setCurrentPortfolioId(0);
+        setPositions([]);
+        setTransactions([]);
+        if (remaining.length) void fetchPortfolioDetail(remaining[0].portfolioId);
       }
     },
-    [portfolios, currentPortfolioId, handlePortfolioSelect],
+    [portfolios, currentPortfolioId, fetchPortfolioDetail],
   );
 
   const renderHistory = (history: TransactionResponse[]) => (
@@ -199,7 +197,11 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         {portfolios.map((p) => (
           <button
             key={p.portfolioId}
-            onClick={() => handlePortfolioSelect(p.portfolioId)}
+            aria-pressed={currentPortfolioId === p.portfolioId}
+            aria-busy={pendingId === p.portfolioId}
+            onClick={() => {
+              if (p.portfolioId !== (pendingId ?? currentPortfolioId)) void fetchPortfolioDetail(p.portfolioId);
+            }}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-sm font-medium transition-all border ${
               currentPortfolioId === p.portfolioId
                 ? "bg-accent border-primary/40 text-primary"
@@ -211,6 +213,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
           </button>
         ))}
         <button
+          disabled={pendingId !== null}
           onClick={() => setIsManagePortfolioOpen(true)}
           className="flex items-center gap-1 px-2 py-1 rounded-md text-xs text-faint-foreground hover:text-foreground hover:bg-accent transition-colors border border-dashed border-border"
         >
@@ -256,31 +259,34 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         onEditComplete={handleTradeComplete}
       />
 
-      {(loading || !currentPortfolioId || !positions.length) && <PortfolioActions onAddClick={handleAddClick} />}
-      {loading || !positions.length ? (
-        <PositionList
-          positions={positions}
-          loading={loading}
-          stockPrices={stockPrices}
-          stocks={stocks}
-          onAddClick={handleAddClick}
-        />
-      ) : null}
-      {!loading &&
-        (currentPortfolioId && positions.length ? (
-          <HoldingsDesk
-            key={currentPortfolioId}
-            onAddClick={handleAddClick}
-            portfolioId={currentPortfolioId}
+      <div className="space-y-5" aria-busy={pendingId !== null}
+        ref={node => { if (node) node.inert = pendingId !== null && pendingId !== currentPortfolioId; }}>
+        {(loading || !currentPortfolioId || !positions.length) && <PortfolioActions onAddClick={handleAddClick} />}
+        {loading || !positions.length ? (
+          <PositionList
             positions={positions}
-            transactions={transactions}
+            loading={loading}
             stockPrices={stockPrices}
-          >
-            {renderHistory}
-          </HoldingsDesk>
-        ) : (
-          renderHistory(transactions)
-        ))}
+            stocks={stocks}
+            onAddClick={handleAddClick}
+          />
+        ) : null}
+        {!loading &&
+          (currentPortfolioId && positions.length ? (
+            <HoldingsDesk
+              key={currentPortfolioId}
+              onAddClick={handleAddClick}
+              portfolioId={currentPortfolioId}
+              positions={positions}
+              transactions={transactions}
+              stockPrices={stockPrices}
+            >
+              {renderHistory}
+            </HoldingsDesk>
+          ) : (
+            renderHistory(transactions)
+          ))}
+      </div>
     </div>
   );
 }

@@ -133,9 +133,10 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
   useEffect(() => {
     const chat = chatRef.current;
     if (!chat || !chat.clientHeight) return;
-    const last = chat.lastElementChild;
+    const last = chat.firstElementChild?.lastElementChild;
+    const visibleHeight = chat.clientHeight - (chat.lastElementChild?.clientHeight ?? 0);
     chat.scrollTop = chat.scrollHeight;
-    if (!pending && last && last.clientHeight > chat.clientHeight) {
+    if (!pending && last && last.clientHeight > visibleHeight) {
       chat.scrollTop += last.getBoundingClientRect().top - chat.getBoundingClientRect().top;
     }
   }, [messages, pending, showResults]);
@@ -546,7 +547,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
       )}
       <div className="desk-panel flex flex-col min-w-0 min-h-0">
         {historyError && <p role="alert" className="mb-2 text-xs text-destructive">일부 질문을 대화 기록에 저장하지 못했습니다.</p>}
-        {!isEmpty && <div className="mb-3">{picker}</div>}
+        {picker && <div className="ai-toolbar">{picker}</div>}
         {portfolioLoaded && portfolios.length === 0 && (
           <div className="mb-3 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning flex-shrink-0">
             <TriangleAlert className="w-4 h-4 flex-shrink-0 mt-0.5" />
@@ -558,7 +559,6 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           /* 빈 화면 — 입력창을 가운데 두고 예시를 보여준다 */
           <div className="ai-welcome flex-1 flex flex-col min-h-0 overflow-y-auto">
             <h2 className="text-center text-3xl font-bold mb-5">AI 어시스턴트</h2>
-            <div className="mb-4">{picker}</div>
             {composer}
 
             <div className="ai-suggestions">
@@ -582,9 +582,9 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
             </div>
           </div>
         ) : (
-          <>
+          <div ref={chatRef} className="ai-chat flex flex-col flex-1 overflow-y-auto min-h-0">
             {/* 대화 */}
-            <div ref={chatRef} className="ai-chat flex-1 overflow-y-auto min-h-0 space-y-4">
+            <div className="flex-auto shrink-0 space-y-4 py-4">
               {messages.map((m) =>
                 m.role === "user" ? (
                   <div key={m.id} className="flex justify-end">
@@ -637,16 +637,18 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
             </div>
 
             {/* 입력창 */}
-            <div className="desk-tabs ai-examples">
-              {examples.map((x, i) => (
-                <button key={x} disabled={pending} onClick={() => send(x)}>
-                  <span className="lg:hidden">{quickLabels[i]}</span>
-                  <span className="hidden lg:inline">{x}</span>
-                </button>
-              ))}
+            <div className="sticky bottom-0 shrink-0 bg-white pt-2 pb-4">
+              <div className="desk-tabs ai-examples">
+                {examples.map((x, i) => (
+                  <button key={x} disabled={pending} onClick={() => send(x)}>
+                    <span className="lg:hidden">{quickLabels[i]}</span>
+                    <span className="hidden lg:inline">{x}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="pt-3">{composer}</div>
             </div>
-            <div className="pt-3 flex-shrink-0">{composer}</div>
-          </>
+          </div>
         )}
       </div>
       {active && (

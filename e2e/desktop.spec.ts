@@ -605,3 +605,80 @@ for (const width of [1280, 390]) {
     await expect(history.getByText('저장된 질문 0', { exact: true })).toBeAttached();
   });
 }
+
+test('보유 종목 질문에서 순위와 관련 기사로 이어지고 피드백을 저장한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  const requests: string[] = [];
+  await page.route('**/qa/ask', route => {
+    requests.push(route.request().postDataJSON().text);
+    return route.fulfill({ json: { data: { answer: '뉴스 요약', questionType: 'STOCK_NEWS' } } });
+  });
+  await page.route('**/history/batch?**', route => route.fulfill({ json: { data:
+    ['AAPL','NVDA'].flatMap((stockCd, i) => [9, 1].map(offset => ({
+      stockCd, date: new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10),
+      close: offset === 9 ? 100 : i ? 80 : 110,
+    }))),
+  } }));
+  let vote = '';
+  await page.route('**/feedback/**', route => {
+    vote = new URL(route.request().url()).searchParams.get('vote') || '';
+    return route.fulfill({ json: { data: vote } });
+  });
+  await page.goto('/?tab=assistant');
+  const ask = async (text: string) => {
+    await page.getByLabel('메시지 입력').fill(text);
+    await page.getByLabel('메시지 입력').press('Enter');
+  };
+  await ask('내 포트폴리오 종목들 요새 어때?');
+  await expect(page.getByText(/상승 1 · 하락 1/)).toBeVisible();
+  await ask('그중에 제일 안 좋은 건?');
+  await expect(page.getByText(/등락률이 가장 낮은 종목/)).toContainText('NVDA');
+  await ask('왜 떨어졌어?');
+  await expect(page.getByText(/NVDA · 최근 7일 관련 소식/)).toBeVisible();
+  expect(requests).toEqual(['보유 종목 하루 뉴스', 'NVDA 최근 7일 뉴스와 주요 이슈 알려줘']);
+  await page.getByRole('button', { name: '질문과 맞지 않아요' }).last().click();
+  await expect.poll(() => vote).toBe('DOWN');
+  await page.getByRole('button', { name: '도움이 됐어요' }).last().click();
+  await expect.poll(() => vote).toBe('UP');
+  expect(errors).toEqual([]);
+});
+
+test('관리자가 실패 질문과 다음 질문을 보고 분류를 승인한다', async ({ page }) => {
+  await mockDashboard(page);
+  await page.route('**/logs/admin/access', route => route.fulfill({ json: { success: true, data: { isAdmin: true } } }));
+  let decision = '';
+  await page.route('**/conversations/reviews**', route => {
+    if (route.request().method() === 'POST') decision = new URL(route.request().url()).searchParams.get('decision') || '';
+    return route.fulfill({ json: { data: [{ id: 12, failed: true, question: '내 바구니는?', answer: '알 수 없습니다.',
+      nextQuestion: '보유 종목 근황', timestamp: Date.now() }] } });
+  });
+  await page.goto('/?tab=assistant');
+  await page.getByRole('button', { name: '답변 검토' }).click();
+  await expect(page.getByText('보유 종목 근황')).toBeVisible();
+  await page.getByLabel('올바른 분류').selectOption('PORTFOLIO_OVERVIEW');
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect.poll(() => decision).toBe('PORTFOLIO_OVERVIEW');
+});
+
+test('검토한 표현은 사용자별 규칙을 적용하고 새 대화에서 이전 순위를 지운다', async ({ page }) => {
+  await mockDashboard(page);
+  await page.route('**/conversations/rules', route => route.fulfill({ json: { data: [
+    { question: '바구니 요즘 알려주세요', intent: 'PORTFOLIO_OVERVIEW' },
+  ] } }));
+  await page.route('**/qa/ask', route => route.fulfill({ json: { data: {
+    questionType: 'UNKNOWN', answer: route.request().postDataJSON().text === '왜 떨어졌어?' ? '어떤 종목인가요?' : '뉴스 요약',
+  } } }));
+  await page.goto('/?tab=assistant');
+  const ask = async (text: string) => {
+    await page.getByLabel('메시지 입력').fill(text);
+    await page.getByLabel('메시지 입력').press('Enter');
+  };
+  await ask('바구니 요새 알려줘');
+  await expect(page.getByText(/최근 7일 · 보유 종목/)).toBeVisible();
+  await ask('그중 제일 안 좋은 건?');
+  await expect(page.getByText(/등락률이 가장 낮은 종목/)).toBeVisible();
+  await page.getByRole('button', { name: '새 대화' }).click();
+  await ask('왜 떨어졌어?');
+  await expect(page.getByText('어떤 종목인가요?')).toBeVisible();
+  await expect(page.getByRole('button', { name: '내 포트폴리오 요약', exact: true })).toBeVisible();
+});

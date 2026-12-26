@@ -74,7 +74,7 @@ export function ConversationHistory({ version, current, disabled, onOpen }: Prop
   }
 
   return (
-    <section aria-label="대화 기록" className="mt-4 flex min-h-32 flex-1 flex-col border-t border-white/15 pt-2 text-xs text-blue-200">
+    <section aria-label="대화 기록" className="mt-4 flex min-h-32 flex-1 flex-col border-t history-section pt-2 text-xs">
       <div className="mb-1 flex shrink-0 items-center pl-3">
         <h2 className="mr-auto font-semibold">대화 기록</h2>
         <button ref={searchButton} aria-label="질문 검색" title={searching ? "검색 닫기" : "질문 검색"}
@@ -90,7 +90,7 @@ export function ConversationHistory({ version, current, disabled, onOpen }: Prop
       </div>
       {searching && (
         <input autoFocus aria-label="질문 검색" type="search" placeholder="질문 검색"
-          className="mb-2 w-full shrink-0 rounded-md border border-white/20 bg-white/5 px-3 py-2 text-base text-white outline-none placeholder:text-blue-200/70 focus:border-blue-300 lg:text-sm"
+          className="mb-2 w-full shrink-0 rounded-md border history-search px-3 py-2 text-base outline-none lg:text-sm"
           value={query} onChange={e => setQuery(e.target.value)}
           onKeyDown={e => {
             if (e.key === "Escape" && !e.nativeEvent.isComposing) {

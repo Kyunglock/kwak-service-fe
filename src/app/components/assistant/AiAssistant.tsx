@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, ExternalLink, Loader2, TriangleAlert, X } from "lucide-react";
+import { ArrowUpRight, ArrowUp, ExternalLink, Loader2, TriangleAlert, X } from "lucide-react";
 import type {
   MarketQuestionFollowUp,
   MarketQuestionSource,
@@ -11,7 +11,7 @@ import type {
 import { getPortfoliosByUser, getPortfolioDetail } from "@/app/services/portfolioService";
 import { captureTradeText } from "@/app/services/tradeCaptureService";
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
-import { SUPPORTED_QUESTIONS_GUIDE, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
+import { SUPPORTED_QUESTIONS_GUIDE, isDividendAnalysisQuestion, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 import { MiniPortfolio } from "./MiniPortfolio";
 import { ConversationHistory } from "./ConversationHistory";
@@ -23,6 +23,12 @@ import { starters, prompts, reviewTopic, type Topic } from "./portfolioReview";
 import { asksReceivedDividends } from "./receivedDividends";
 import { AnalysisPanel } from "./AnalysisPanel";
 const EXAMPLES = ["보유 종목 하루 뉴스", "배당 분석해줘", "투자 성향을 점검해 줘", "리밸런싱 제안해줘"];
+
+const questionGroups = [
+  { title: "내 투자", items: ["지금까지 배당금 얼마 받았어?", starters[2], starters[4], "보유 종목의 오늘 뉴스 요약해줘"] },
+  { title: "가상 투자", items: [starters[1], "QQQ에 투자했다면?", starters[0]] },
+  { title: "투자 점검", items: [starters[3], "연간 예상 배당금은 얼마야?", "투자 성향을 점검해 줘", "리밸런싱 제안해줘"] },
+];
 
 type Message =
   | { id: string; role: "user"; text: string }
@@ -74,7 +80,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
   const [showResults, setShowResults] = useState(false);
   useEffect(() => {
     const viewport = window.visualViewport;
-    const shell = shellRef.current;
+    const shell = shellRef.current?.closest<HTMLElement>(".assistant-page") ?? shellRef.current;
     if (!viewport || !shell) return;
     const resize = () => {
       if (viewport.scale !== 1) return;
@@ -82,7 +88,10 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
     };
     resize();
     viewport.addEventListener("resize", resize);
-    return () => viewport.removeEventListener("resize", resize);
+    return () => {
+      viewport.removeEventListener("resize", resize);
+      shell.style.removeProperty("--visible-height");
+    };
   }, []);
 
   useEffect(() => {
@@ -136,6 +145,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
       valid = false;
     };
   }, [portfolioId, revision]);
+  const [group, setGroup] = useState(0);
   const [topic, setTopic] = useState<Topic>();
   const examples = topic ? prompts[topic] : scope ? ["보유 비중 확인", "손익 분석", "1주 매수 미리보기"] : EXAMPLES;
   const [panels, setPanels] = useState<string[]>([]);
@@ -171,6 +181,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
     setHistoryError(false);
     setTopic(turns.reduce<Topic | undefined>((prev, turn) =>
       reviewTopic(turn.question, prev) ?? (asksReceivedDividends(turn.question) ? "dividend" : undefined), undefined));
+    setGroup(0);
     setScope(last?.scope || "");
     setFollowUp(last?.followUp ?? null);
     setActive("");
@@ -203,7 +214,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
       ? scope + " · " + stockAnalysis
       : /리밸런|비중.*(조정|변경|분석)/.test(text)
         ? "리밸런싱 제안"
-        : /배당.*(분석|예상|내역|얼마|많은|보여)|예상.*배당/.test(text)
+        : isDividendAnalysisQuestion(text)
           ? "배당 분석"
           : /투자.*성향|성향.*점검/.test(text)
             ? "투자 성향 점검"
@@ -349,6 +360,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
         disabled={pending}
         value={portfolioId}
         onChange={(e) => {
+          setGroup(0);
           setPortfolioId(Number(e.target.value));
           setScope("");
           setStocks([]);
@@ -458,7 +470,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
           </button>
         </div>
       )}
-      <div className="desk-panel flex flex-col min-w-0 h-[calc(100dvh-7rem)] lg:h-[calc(100dvh-3rem)]">
+      <div className="desk-panel flex flex-col min-w-0 min-h-0">
         <ConversationHistory current={conversation} disabled={pending || writing > 0 || !portfolioLoaded} onOpen={openConversation} />
         {historyError && <p role="alert" className="mb-2 text-xs text-destructive">일부 질문을 대화 기록에 저장하지 못했습니다.</p>}
         {!isEmpty && <div className="mb-3">{picker}</div>}
@@ -471,28 +483,29 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
 
         {isEmpty ? (
           /* 빈 화면 — 입력창을 가운데 두고 예시를 보여준다 */
-          <div className="ai-welcome flex-1 flex flex-col justify-center min-h-0 overflow-y-auto">
+          <div className="ai-welcome flex-1 flex flex-col min-h-0 overflow-y-auto">
             <h2 className="text-center text-3xl font-bold mb-5">AI 어시스턴트</h2>
             <div className="mb-4">{picker}</div>
             {composer}
 
-            {!scope && <div className="flex flex-wrap justify-center gap-2 mt-3">
-              {starters.map(label => <button key={label} type="button" disabled={pending} onClick={() => send(label)}
-                className="rounded-full border border-primary/25 px-3 py-1.5 text-xs text-primary hover:bg-primary/10">{label}</button>)}
-            </div>}
-            <div className="ai-examples mt-4 flex flex-wrap gap-2 justify-center">
-              {examples.map((example, i) => (
-                <button
-                  key={example}
-                  type="button"
-                  onClick={() => send(example)}
-                  disabled={pending}
-                  className="px-3 py-1.5 rounded-full border border-border bg-card text-xs text-muted-foreground hover:text-foreground hover:border-border disabled:opacity-50 transition-colors"
-                >
-                  <span className="lg:hidden">{quickLabels[i]}</span>
-                  <span className="hidden lg:inline">{example}</span>
-                </button>
-              ))}
+            <div className="ai-suggestions">
+              {!scope && (
+                <div className="ai-topics" role="group" aria-label="추천 질문 주제">
+                  {questionGroups.map(({ title }, i) => (
+                    <button type="button" key={title} aria-pressed={group === i} onClick={() => setGroup(i)}>
+                      {title}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="ai-questions" role="group" aria-label="추천 질문">
+                {(scope ? examples : questionGroups[group].items).map(question => (
+                  <button key={question} type="button" disabled={pending} onClick={() => send(question)}>
+                    {question}
+                    <ArrowUpRight size={15} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         ) : (
@@ -550,7 +563,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
         )}
       </div>
       {active && (
-        <section ref={resultRef} className="desk-panel overflow-auto lg:h-[calc(100dvh-3rem)]">
+        <section ref={resultRef} className="desk-panel overflow-auto min-h-0">
           <div className="desk-tabs ai-results mb-5 border-b pb-2">
             {panels.map((name) => (
               <div className="flex items-center" key={name}>

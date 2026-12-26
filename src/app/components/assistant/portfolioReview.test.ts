@@ -1,3 +1,4 @@
+import { isDividendAnalysisQuestion, isHoldingsNewsQuestion } from "./questionIntent";
 import { prepareReview, needsRates } from "./reviewCurrency";
 import { it, expect } from "vitest";
 import {
@@ -60,7 +61,7 @@ it("후속 질문은 이전 주제에 따라 처리하고 매매 입력은 통�
       expect(
         reviewTopic(q, topic as Topic) ||
           asksReceivedDividends(q) ||
-          q === "보유 종목 하루 뉴스",
+          isDividendAnalysisQuestion(q) || isHoldingsNewsQuestion(q),
         q,
       ).toBeTruthy();
   }

@@ -115,8 +115,9 @@ test('휴대폰에서 대화와 분석 결과를 전환하고 작성 중인 내�
   await page.setViewportSize({ width: 375, height: 740 });
   await page.goto('/?tab=assistant');
   await expect(page.getByLabel('분석 대상')).toBeVisible();
-  await page.getByRole('button', { name: '배당 분석', exact: true }).click();
-  await expect(page.getByText('연간 예상 배당금')).toBeVisible();
+  await page.getByRole('button', { name: '투자 점검', exact: true }).click();
+  await page.getByRole('button', { name: '연간 예상 배당금은 얼마야?' }).click();
+  await expect(page.getByRole('heading', { name: '연간 예상 배당금' })).toBeVisible();
   await expect(page.locator('textarea')).toBeHidden();
   await page.getByRole('button', { name: '대화', exact: true }).click();
   const input = page.getByLabel('메시지 입력');
@@ -155,7 +156,7 @@ test('포트폴리오, 요청 기반 분석 탭과 예측 배지', async ({ page
     await page.locator('textarea').fill(text);
     await page.locator('textarea').press('Enter');
   }
-  await expect(page.getByText('연간 예상 배당금')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '연간 예상 배당금' })).toBeVisible();
   await page.getByLabel('배당 분석 닫기').click();
   await page.getByLabel('리밸런싱 제안 닫기').click();
   await expect(page.locator('.ai-solo')).toBeVisible();
@@ -219,7 +220,7 @@ test('보유 종목 하루 뉴스 버튼과 직접 입력 모두 선택한 포�
     await route.fulfill({ json: { success: true, data: { answer: '보유 종목 뉴스 ' + requests.length } } });
   });
   await page.goto('/?tab=assistant');
-  await page.getByRole('button', { name: '보유 종목 하루 뉴스' }).click();
+  await page.getByRole('button', { name: '보유 종목의 오늘 뉴스 요약해줘' }).click();
   await expect(page.getByText('보유 종목 뉴스 1')).toBeVisible();
   await page.getByLabel('분석 대상').selectOption('NVDA');
   const text = '내가 가진 종목들 하루사이에 있었던 일 알려줘';
@@ -230,7 +231,7 @@ test('보유 종목 하루 뉴스 버튼과 직접 입력 모두 선택한 포�
   await page.locator('textarea').press('Enter');
   await expect(page.getByText('보유 종목 뉴스 3')).toBeVisible();
   expect(requests).toEqual([
-    { text: '보유 종목 하루 뉴스', holdingsNewsPortfolioId: 1 },
+    { text: '보유 종목의 오늘 뉴스 요약해줘', holdingsNewsPortfolioId: 1 },
     { text, holdingsNewsPortfolioId: 1 },
     { text: '보유종하루뉴스', holdingsNewsPortfolioId: 1 },
   ]);
@@ -461,7 +462,8 @@ test('포트폴리오 비교 후 QQQ와 매수일별 후속 질문을 이어간�
   });
   await page.goto('/?tab=assistant');
   await expect(page.getByLabel('기록할 포트폴리오')).toBeVisible();
-  await page.getByRole('button', { name: 'S&P500과 비교' }).click();
+  await page.getByRole('button', { name: '가상 투자' }).click();
+  await page.getByRole('button', { name: 'S&P500에 투자했다면?' }).click();
   await expect(page.getByText('SPY 평가액 $6,160.00')).toBeVisible();
   await page.getByRole('button', { name: '그럼 QQQ는?' }).click();
   await expect(page.getByText('QQQ 평가액 $6,720.00')).toBeVisible();
@@ -483,12 +485,40 @@ test('휴대폰 혼합 통화 계좌에서 전체 손익과 환차익을 구분�
   await page.route('https://api.frankfurter.dev/**', r => r.fulfill({ json: { rates: { '2025-01-02': { KRW: 1300 }, [today]: { KRW: 1400 } } } }));
   await page.goto('/?tab=assistant');
   await expect(page.getByLabel('기록할 포트폴리오')).toBeVisible();
-  await expect(page.getByRole('button', { name: '배당·환차익 포함 총손익' })).toBeInViewport();
-  await page.getByRole('button', { name: '배당·환차익 포함 총손익' }).click();
+  await expect(page.getByRole('button', { name: '배당과 환차익을 포함한 총손익은?' })).toBeInViewport();
+  await page.getByRole('button', { name: '배당과 환차익을 포함한 총손익은?' }).click();
   await expect(page.getByText('전체 누적 손익 추정 ₩25,000')).toBeVisible();
   await expect.poll(() => page.getByText('전체 누적 손익 추정 ₩25,000').evaluate(el => Math.round(el.getBoundingClientRect().top - el.parentElement!.parentElement!.getBoundingClientRect().top))).toBeGreaterThanOrEqual(0);
   await page.getByRole('button', { name: '환차익만 보여줘' }).click();
   await expect(page.getByText('AAPL  ₩10,000')).toBeVisible();
   await expect(page.getByText('매매·평가손익')).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test('추천 질문 주제를 바꾸거나 분석을 열어도 화면 아래로 빈 페이지가 생기지 않는다', async ({ page }) => {
+  await mockDashboard(page);
+  await page.goto('/?tab=assistant');
+  const questions = page.getByRole('group', { name: '추천 질문', exact: true });
+  await expect(questions.getByRole('button')).toHaveCount(4);
+  async function checkPage() {
+    await expect.poll(() => page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      return [window.scrollY, document.documentElement.scrollHeight - innerHeight,
+        document.documentElement.scrollWidth - innerWidth];
+    })).toEqual([0, 0, 0]);
+  }
+  for (const [width, height] of [[1366, 768], [375, 667], [320, 480]]) {
+    await page.setViewportSize({ width, height });
+    await expect(questions.getByRole('button').last()).toBeInViewport({ ratio: 1 });
+    await checkPage();
+  }
+  await page.getByRole('button', { name: '가상 투자' }).click();
+  await expect(questions.getByRole('button')).toHaveCount(3);
+  await page.getByRole('button', { name: '투자 점검' }).click();
+  await questions.getByRole('button', { name: '연간 예상 배당금은 얼마야?' }).click();
+  await expect(page.getByText('연간 예상 배당금', { exact: true })).toBeVisible();
+  await checkPage();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await expect(page.locator('.ai-split textarea')).toBeInViewport();
+  await checkPage();
 });

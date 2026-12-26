@@ -1,3 +1,4 @@
+import { AllocationDonut } from './AllocationDonut';
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { dividendLoader } from '@/app/services/dividendService';
 import { DividendCard } from './DividendCard';
@@ -16,7 +17,6 @@ type Props = {
   stockPrices?: Record<string, StockPrice>;
   children: (history: TransactionResponse[]) => ReactNode;
 };
-const palette = ['#255ee5', '#539de3', '#8264ce', '#94afd8', '#17a5a2', '#fa9565'];
 function Spark({ values }: { values: number[] }) {
   if (values.length < 2) return <>—</>;
   const low = Math.min(...values),
@@ -48,7 +48,6 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
     select(code);
     setDetail(true);
   }
-  const [sector, setSector] = useState(true);
   const [months, setMonths] = useState(3);
   const [detailMonths, setDetailMonths] = useState(1);
   const [sort, setSort] = useState<{ key: 'value' | 'pct' | 'weight'; dir: number }>({
@@ -92,12 +91,6 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
     .map((p) => ({ ...p, weight: total ? (p.value * 100) / total : 0 }))
     .sort((a, b) => (a[sort.key] - b[sort.key]) * sort.dir);
   const item = rows.find((r) => r.stockCd === selected);
-  const groups = new Map<string, number>();
-  for (const p of rows) {
-    const key = sector ? p.sectorKo || p.sector || '기타' : p.name;
-    groups.set(key, (groups.get(key) || 0) + p.value);
-  }
-  const parts = [...groups].sort((a, b) => b[1] - a[1]);
   const start = cutoff(months),
     detailStart = cutoff(detailMonths);
   const dates = [...new Set(points.map((p) => p.date))].sort();
@@ -208,34 +201,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
         </div>
         <div className="min-h-0 flex-1">{chart(trend)}</div>
       </section>
-      <section className="desk-panel">
-        <div className="flex justify-between items-center">
-          <h3>자산 구성</h3>
-          <div className="desk-tabs">
-            <button aria-pressed={!sector} onClick={() => setSector(false)}>
-              종목
-            </button>
-            <button aria-pressed={sector} onClick={() => setSector(true)}>
-              섹터
-            </button>
-          </div>
-        </div>
-        <div className="flex gap-0.5 h-5 my-4">
-          {parts.map(([key, v], i) => (
-            <i key={key} style={{ background: palette[i % 6], flex: v }} />
-          ))}
-        </div>
-        <div>
-          {parts.map(([key, v], i) => (
-            <div key={key} className="flex items-center gap-2 text-sm py-2 border-b">
-              <i className="size-2 rounded-sm" style={{ background: palette[i % 6] }} />
-              {key}
-              <span className="ml-auto">{fmt(v)}</span>
-              <b className="w-16 text-right">{total ? ((v * 100) / total).toFixed(1) : 0}%</b>
-            </div>
-          ))}
-        </div>
-      </section>
+      <AllocationDonut holdings={holdings} format={fmt} />
       <section className="desk-panel">
         <h3>
           보유 종목 <small>종목을 선택하면 상세 차트가 열립니다.</small>

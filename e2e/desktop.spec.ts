@@ -892,3 +892,46 @@ test('종가 응답이 늦어도 자산 추이 차트를 유지하고 계좌와 
   expect(await svg!.evaluate(el => el.isConnected)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+for (const width of [320, 390, 1440]) {
+  test('자산 구성 도넛의 섹터·종목·통화 전환 ' + width, async ({ page }) => {
+    const errors = await mockDashboard(page);
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto('/?tab=portfolio');
+    const card = page.getByRole('region', { name: '자산 구성' });
+    await expect(card.getByRole('img', { name: '섹터별 평가금액 비중' })).toBeVisible();
+    await expect(card.locator('circle')).toHaveCount(3);
+    await card.getByRole('button', { name: '종목', exact: true }).click();
+    await expect(card.locator('circle')).toHaveCount(7);
+    await card.locator('.allocation-legend button').filter({ hasText: 'AAPL' }).click();
+    await expect(card.locator('.allocation-center')).toContainText('13.9%');
+    await expect(card.locator('.allocation-center')).toContainText('AAPL');
+    await card.getByRole('button', { name: '통화', exact: true }).click();
+    await expect(card.locator('circle')).toHaveCount(1);
+    await expect(card.locator('.allocation-center')).toContainText('100.0%');
+    await expect(card.locator('.allocation-legend')).toContainText('$7,210.00');
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('통화별 도넛은 보유 통화를 구분하고 긴 종목명을 카드 안에 표시한다', async ({ page }) => {
+  await mockDashboard(page);
+  await page.setViewportSize({ width: 320, height: 740 });
+  const positions = ['USD', 'KRW'].map((currency, i) => ({
+    currency, stockCd: i ? '005930.KS' : 'AAPL', holdQty: 1, closePrice: i ? 150000 : 100,
+    stockNmKo: '아주 긴 이름의 대형주 상장지수펀드 ' + i, buyPrice: i ? 120000 : 90, buyAmount: i ? 120000 : 90,
+  }));
+  await page.route('**/portfolios/dashboard', r => r.fulfill({ json: { data: {
+    activePortfolioId: 1, portfolios: [{ portfolioId: 1, portfolioNm: '계좌' }], positions, transactions: [],
+  } } }));
+  await page.goto('/?tab=portfolio');
+  const card = page.getByRole('region', { name: '자산 구성' });
+  await card.getByRole('button', { name: '통화', exact: true }).click();
+  await expect(card.locator('circle')).toHaveCount(2);
+  await expect(card.locator('.allocation-legend')).toContainText('USD');
+  await expect(card.locator('.allocation-legend')).toContainText('KRW');
+  await card.getByRole('button', { name: '종목', exact: true }).click();
+  await expect(card.locator('.allocation-legend button')).toHaveCount(2);
+  expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+});

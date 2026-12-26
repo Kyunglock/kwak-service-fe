@@ -95,7 +95,7 @@ export function SideMenu({
         </div>
 
         {/* 네비게이션 */}
-        <nav className="flex-1 flex flex-col p-3 overflow-y-auto">
+        <nav className="min-h-0 flex-1 flex flex-col overflow-y-auto p-3 [&>button]:shrink-0">
           <div className="space-y-2 shrink-0">
             <h2 className="px-3 text-xs font-semibold text-blue-200">메뉴</h2>
             {(

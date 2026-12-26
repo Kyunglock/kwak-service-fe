@@ -18,6 +18,33 @@
 .desk-menu nav > button {
   font-size: 14px;
 }
+.desk-menu .history-list {
+  scrollbar-width: thin;
+  scrollbar-color: #49607e transparent;
+}
+.history-row {
+  display: flex;
+  align-items: center;
+  border-radius: 7px;
+  margin-bottom: 2px;
+}
+.history-row:is(:hover, :focus-within) {
+  background: #1c395f;
+}
+.history-row:has([aria-current]) {
+  background: #254874;
+}
+.desk-menu .history-row button {
+  background: transparent;
+}
+.desk-menu .history-delete:hover {
+  color: #ffb4b4;
+}
+@media (hover: hover) and (pointer: fine) {
+  .history-row:not(:hover, :focus-within) .history-delete {
+    opacity: 0;
+  }
+}
 .desk-panel {
   background: white;
   border: 1px solid var(--border);

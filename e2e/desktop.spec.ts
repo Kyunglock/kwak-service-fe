@@ -434,8 +434,9 @@ test('새 대화와 검색, 새로고침 후 이어 쓰기, 대화 삭제', asyn
   await expect(page.getByText('미국 증시 요약입니다.')).toHaveCount(0);
   await page.reload();
   await expect(page.locator('.desk-menu').getByRole('heading', { name: '대화 기록' })).toBeVisible();
-  await page.getByLabel('질문 검색').fill('배당');
-  await page.getByRole('button', { name: /질문 2개/ }).click();
+  await click('질문 검색');
+  await page.getByRole('searchbox').fill('배당');
+  await page.getByRole('button', { name: /어제 미장어땠어.*배당 분석해줘/ }).click();
   await expect(page.getByText('미국 증시 요약입니다.')).toBeVisible();
   await expect(page.getByText('배당 분석 다시 보기 →')).toBeVisible();
   await ask('어제 미장어땠어?');
@@ -571,5 +572,36 @@ for (const active of [true, false]) {
     expect(requests).not.toContain('GET /0/layout');
     expect(requests.filter(r => r.endsWith('/detail'))).toEqual(active ? ['GET /2/detail'] : []);
     expect(errors).toEqual([]);
+  });
+}
+
+for (const width of [1280, 390]) {
+  test(`대화 기록 목록만 스크롤하고 검색을 접는다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await mockDashboard(page);
+    const data = Array.from({ length: 80 }, (_, i) => ({
+      id: String(i), question: `저장된 질문 ${i}`, timestamp: Date.now(),
+    }));
+    await page.route('**/api/v1/qa/conversations', route => route.fulfill({ json: { data } }));
+    await page.goto('/?tab=assistant');
+    if (width < 1024) await page.getByRole('button', { name: '메뉴 열기' }).click();
+    const history = page.getByRole('region', { name: '대화 기록' });
+    const last = history.getByText('저장된 질문 79', { exact: true });
+    await expect(last).toBeAttached();
+    await expect(last).not.toBeInViewport();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    await expect(history.getByRole('heading')).toBeInViewport();
+    await expect(page.getByRole('button', { name: '로그아웃' })).toBeInViewport();
+    await expect(history.getByText(/질문 [0-9]+개/)).toHaveCount(0);
+    await expect(history.getByRole('searchbox')).toHaveCount(0);
+    await history.getByRole('button', { name: '질문 검색' }).click();
+    const input = history.getByRole('searchbox');
+    await expect(input).toBeFocused();
+    await input.fill('질문 79');
+    await expect(last).toBeInViewport();
+    await input.press('Escape');
+    await expect(input).toHaveCount(0);
+    await expect(history.getByText('저장된 질문 0', { exact: true })).toBeAttached();
   });
 }

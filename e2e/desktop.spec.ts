@@ -716,6 +716,18 @@ test('둘 다 상승하면 최저 등락률 종목의 하락 전제를 정정하
   const correction = page.getByText(/하락하지 않았어요/);
   await expect(correction).toContainText('0.43% 상승');
   await expect(correction).toContainText('GOOGL의 등락률은 +3.69%');
+  await ask('그중 가장 많이 떨어진 종목은?');
+  await expect(page.getByText(/하락한 종목은 없어요/)).toBeVisible();
+  await ask('오른 종목만');
+  const gains = page.getByText(/상승 종목 2개/);
+  await expect(gains).toContainText('GOOGL');
+  await expect(gains).toContainText('QQQ');
+  await ask('QQQ는?');
+  await expect(page.getByText(/QQQ 등락률/)).toContainText('+0.43%');
+  await ask('구글은 왜 떨어졌어?');
+  await expect(page.getByText(/이 기간에는 3.69% 상승/)).toBeVisible();
+  await ask('QQQ는?');
+  await expect(page.getByText(/QQQ 등락률/)).toHaveCount(2);
   missing = true;
   await ask('하락 이유는?');
   await expect(page.getByText(/QQQ의 비교 종가가 부족/)).toBeVisible();

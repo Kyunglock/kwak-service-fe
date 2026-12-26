@@ -26,27 +26,60 @@ export function period(text: string, fallback = 7) {
   return fallback;
 }
 
-export function overviewIntent(text: string, previous?: OverviewContext): OverviewContext | undefined {
+const timePrefix = /^(?:최근|지난)?(?:오늘|하루|일주일|한주|한달|한개월|\d+(?:일|주|개월))(?:간|동안|기준)?(?:으로|은|는)?/;
+const portfolioPrefix = /^(?:내가?|제가?|우리)?(?:가진|보유(?:한|중인)?|들고있는|가지고있는|갖고있는)?(?:주식|종목|포트폴리오|계좌|포트)(?:들)?(?:종목들?)?(?:전체)?(?:이|가|은|는|의)?(?:중에서|중에|중)?/;
+const reason = /^(?:왜|이유|원인|무슨일|관련뉴스|그종목뉴스|(?:하락|상승|급락|급등|오른|내린|떨어진|빠진|올라간)(?:한)?(?:이유|원인))/;
+
+function namedHolding(q: string, holdings: Holding[]) {
+  const names = holdings.flatMap(({ stockCd, stockNmKo }) => {
+    const aliases = [stockCd, stockNmKo];
+    if (/^GOOGL?$/.test(stockCd)) aliases.push("구글", "알파벳");
+    return aliases.filter((name): name is string => !!name)
+      .map(name => ({ name: compact(name), stockCd }));
+  }).filter(r => r.name && q.startsWith(r.name)).sort((a,b) => b.name.length - a.name.length);
+  const first = names[0];
+  if (!first || names.some(r => r.name === first.name && r.stockCd !== first.stockCd)) return;
+  return { focus: first.stockCd, rest: q.slice(first.name.length).replace(/^(은|는|이|가|도|의)/, "").replace(timePrefix, "") };
+}
+
+export function overviewIntent(text: string, previous?: OverviewContext, holdings: Holding[] = []): OverviewContext | undefined {
   const q = compact(text);
-  if (/매수|매도|샀|팔았|거래기록/.test(q)) return;
-  const portfolio = /^(?:내가?|제가?|우리)?(?:(?:가진|보유(?:한|중인)?|들고있는|가지고있는|갖고있는)?(?:주식|종목|포트폴리오|계좌|포트))(?:들)?(?:종목들?)?(?:전체)?(?:이|가|은|는|의)?/;
-  const rest = q.replace(portfolio, "");
-  const whole = rest !== q && !/^(주식|종목)(들)?(이|가|은|는)?(요즘|요새)?어때$/.test(q);
-  if (whole && /^(?:요즘|요새|근래|최근|지금|오늘|하루|일주일|한달|\d+(?:일|주|개월)|동안|간|전체|좀|전반적으로|잘|다)*(?:어때|어땠|어떻|괜찮|잘나가|어떤|상황|현황|근황|요약|흐름|상태|성적|성과|종합|분석|브리핑|점검)/.test(rest)
-      && !/뉴스|소식|배당|매매|비중|미리보기/.test(rest)) {
-    return { days: period(text), purpose: "overview" };
+  if (/매수|매도|샀|팔았|거래기록|배당|매매|비중|미리보기|환차|투자했다면|최고가|최저가/.test(q)) return;
+  const lead = q.replace(/^(그럼|그러면|그중에서|그중에|그중|거기서|이중에|그가운데|그건|그게|얘는|걔는)*/, "");
+  const subject = lead.replace(timePrefix, "");
+  const rest = subject.replace(portfolioPrefix, "");
+  const whole = rest !== subject && !/^(주식|종목)(들)?(이|가|은|는)?(요즘|요새)?어때$/.test(subject);
+  const days = period(text, whole ? 7 : previous?.days);
+  const follow = rest.replace(timePrefix, "").replace(/^(요즘|요새|근래|최근|지금)/,"");
+  const named = namedHolding(follow, holdings);
+  if (follow.startsWith("왜")) {
+    const explicit = namedHolding(follow.slice(1), holdings);
+    if (explicit) return { days, focus: explicit.focus, purpose: "why" };
   }
+  if (named && reason.test(named.rest)) return { days, focus: named.focus, purpose: "why" };
+  if (named && (whole || previous || timePrefix.test(lead) || /최근|한달|일주일|\d+일/.test(q)) && /^(어때|어땠어|등락률|수익률|얼마나올랐어|얼마나떨어졌어|보여줘)?(은|는|요)?$/.test(named.rest))
+    return { days, focus: named.focus, purpose: "stock" };
   if (!previous && !whole) return;
-  const follow = (whole ? rest : q).replace(/^(그럼|그중에서|그중에|그중|거기서|이중에|그가운데|그건|그게|얘는|걔는)*/, "");
-  const days = period(text, previous?.days);
-  if (previous && /^(?:(?:최근)?(?:오늘|하루|일주일|한달|\d+(?:일|주|개월))간?(?:은|는)?)?(?:왜|이유|원인|무슨일|관련뉴스|그종목뉴스|(?:하락|상승|급락|급등|오른|내린|떨어진|빠진|올라간)(?:한)?(?:이유|원인))/.test(follow))
-    return { ...previous, days, purpose: "why" };
-  if (/^(?:최근|한달|일주일|\d+(?:일|주|개월)|동안|간|가장|제일|많이|수익률이)*(?:안좋|나쁜|낮|못한|부진|별로|빠진|떨어진|하락한|손해|최악|꼴찌|최저)/.test(follow))
-    return { days, purpose: "worst" };
-  if (/^(?:최근|한달|일주일|\d+(?:일|주|개월)|동안|간|가장|제일|많이|수익률이)*(?:좋|잘한|잘나가|높|오른|상승한|최고|1등)/.test(follow))
-    return { days, purpose: "best" };
-  if (previous && /^(최근)?(한달|일주일|하루|오늘|\d+(일|주|개월))(간|동안|기준)?(은|는|으로|으로는|도|어때|보여줘)*$/.test(follow))
-    return { days, purpose: previous.purpose === "why" ? "overview" : previous.purpose };
+  if (previous && !whole && reason.test(follow)) return { ...previous, days, purpose: "why" };
+  if (/뉴스|소식|이슈|있었던일|무슨일/.test(follow)) return;
+  if (previous && !whole && timePrefix.test(lead) && /^(으로|으로는|도|어때|보여줘|은|는)?$/.test(follow)) {
+    if (previous.focus && (previous.purpose === "stock" || previous.purpose === "why"))
+      return { days, purpose: "stock", focus: previous.focus };
+    return { days, purpose: previous.purpose };
+  }
+  if (reason.test(follow)) return;
+  const ranked = /^(?:수익률이|등락률이)?(?:가장|제일|많이)/.test(follow);
+  const condition = follow.replace(/^(?:가장|제일|많이|수익률이|등락률이|몇개가|몇종목이)*/, "");
+  if (/^(떨어진|빠진|내린|하락한|떨어졌|빠졌|내렸|하락했|하락종목|하락주|하락만)/.test(condition))
+    return { days, purpose: ranked ? "topLoss" : "losers" };
+  if (/^(오른|상승한|올랐|상승했|상승종목|상승주|상승만)/.test(condition))
+    return { days, purpose: ranked ? "topGain" : "gainers" };
+  if (/^(안좋|나쁜|낮|못한|부진|별로|최악|꼴찌|최저)/.test(condition)) return { days, purpose: "worst" };
+  if (/^(좋|잘한|잘나가|높|최고|1등)/.test(condition)) return { days, purpose: "best" };
+  if (/^(?:전체|종목별|각종목별)?(?:수익률|등락률|변동률|등락폭|등락현황)/.test(follow))
+    return { days, purpose: "returns" };
+  if (whole && /^(?:전체|좀|전반적으로|잘|다)*(?:어때|어땠|어떻|괜찮|잘나가|어떤|상황|현황|근황|요약|흐름|상태|성적|성과|종합|분석|브리핑|점검)/.test(follow))
+    return { days, purpose: "overview" };
 }
 
 type Holding = Pick<PortfolioItemResponse, "stockCd" | "holdQty" | "currency" | "stockNmKo">;
@@ -117,9 +150,20 @@ export async function overview(id: number, context: OverviewContext, question = 
       return { answer: summary + "\n관련 뉴스를 불러오지 못했어요.", context, failed: true };
     }
   }
-  const lines = [label + " · 보유 종목 " + rows.length + "개 분석"];
-  const chosen = purpose === "worst" ? rows[rows.length - 1] : rows[0];
-  if (purpose === "overview") {
+  const all = purpose === "overview" || purpose === "returns";
+  const rising = purpose === "gainers" || purpose === "topGain";
+  const falling = purpose === "losers" || purpose === "topLoss";
+  const ranked = purpose === "best" || purpose === "worst" || purpose === "topGain" || purpose === "topLoss";
+  const candidates = rows.filter(r => purpose === "stock" ? r.stockCd === focus : rising ? r.pct > 0 : falling ? r.pct < 0 : true);
+  const lowest = purpose === "worst" || purpose === "topLoss";
+  const extreme = candidates[lowest ? candidates.length - 1 : 0];
+  const selected = ranked ? candidates.filter(r => r.pct === extreme.pct) : candidates;
+  const next = { ...context, focus: selected.length === 1 ? selected[0].stockCd : undefined };
+  if (purpose === "stock" && !selected.length)
+    return { answer: focus + "의 비교 종가가 부족해 등락을 확인할 수 없어요.", context, failed: true };
+  const lines = [purpose === "stock" ? label + " · " + focus + " 등락률" : label + " · 보유 종목 " + rows.length + "개 분석"];
+  if (days === 1) lines.push("실시간 시세가 아닌 최근 저장된 종가를 비교했어요.");
+  if (all) {
     const up = rows.filter(r => r.pct > 0).length;
     const down = rows.filter(r => r.pct < 0).length;
     lines.push("상승 " + up + " · 하락 " + down + " · 보합 " + (rows.length - up - down));
@@ -129,15 +173,21 @@ export async function overview(id: number, context: OverviewContext, question = 
       const end = group.reduce((s, r) => s + r.end, 0);
       lines.push(currency + " 보유분 등락률 " + percent((end / base - 1) * 100));
     }
-  } else lines.push(purpose === "worst" ? "등락률이 가장 낮은 종목" : "등락률이 가장 높은 종목");
+  } else if (!selected.length) {
+    lines.push("분석한 종목 중 " + (rising ? "상승" : "하락") + "한 종목은 없어요.");
+  } else if (ranked) {
+    lines.push((lowest ? "등락률이 가장 낮은 종목" : "등락률이 가장 높은 종목")
+      + (selected.length > 1 ? " · 공동 " + selected.length + "개" : ""));
+  } else if (rising || falling) {
+    lines.push((rising ? "상승" : "하락") + " 종목 " + selected.length + "개");
+  }
   lines.push("");
-  for (const r of purpose === "overview" ? rows : [chosen]) {
+  for (const r of selected) {
     lines.push((r.stockNmKo ? r.stockNmKo + " · " : "") + r.stockCd + "  " + percent(r.pct)
       + "  (" + r.from + " → " + r.to + ")");
   }
-  if (positions.length > rows.length) lines.push("종가 부족으로 제외: " + positions.filter(p => !rows.some(r => r.stockCd === p.stockCd)).map(p => p.stockCd).join(", "));
+  if (purpose !== "stock" && positions.length > rows.length) lines.push("종가 부족으로 제외: " + positions.filter(p => !rows.some(r => r.stockCd === p.stockCd)).map(p => p.stockCd).join(", "));
   lines.push("\n현재 보유 수량과 종가 기준입니다. 기간 중 매매·배당·환율 변동은 제외했습니다.");
-  const next = { ...context, focus: purpose === "overview" && rows.length > 1 ? undefined : chosen.stockCd };
   if (purpose !== "overview") return { answer: lines.join("\n"), context: next };
   try {
     const news = (await askMarketQuestion("보유 종목 하루 뉴스", null, id)).data.data;

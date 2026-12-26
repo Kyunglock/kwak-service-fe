@@ -47,3 +47,34 @@ describe("후속 질문의 등락 전제 확인", () => {
     expect(priceCorrection(q, -1)).toBeUndefined();
   });
 });
+
+describe("보유 종목의 범위와 기간", () => {
+  const positions = ["GOOGL", "QQQ"].map(stockCd => ({ stockCd, holdQty: 1, currency: "USD" }));
+  const prev = { purpose: "best" as const, focus: "GOOGL", days: 14 };
+  it.each([
+    ["최근 2주 동안 내 주식 어때?", 14, "overview"],
+    ["오늘 내 주식은 어때?", 1, "overview"],
+    ["내 포트폴리오 최근 한 달 수익률은?", 30, "returns"],
+    ["내 보유 종목 최근 7일 등락률은?", 7, "returns"],
+    ["내 종목 중 제일 많이 오른 건?", 7, "topGain"],
+    ["내 주식 중 몇 개가 올랐어?", 7, "gainers"],
+    ["보유 종목 중 하락 종목만 보여줘", 7, "losers"],
+  ] as const)("%s", (text, days, purpose) => {
+    expect(overviewIntent(text)).toEqual({ days, purpose });
+  });
+  it.each([
+    ["그중에 제일 안 좋은 건?", "worst"], ["그중 가장 많이 떨어진 종목은?", "topLoss"],
+    ["그중 가장 많이 오른 건?", "topGain"], ["오른 종목만", "gainers"],
+    ["하락 종목만 보여줘", "losers"], ["그럼 수익률이 제일 높은 건?", "best"],
+  ])("%s", (text, purpose) => expect(overviewIntent(text, prev)).toEqual({ days: 14, purpose }));
+  it("종목 전환 후 기간 변경과 이유 질문에 동일 종목을 유지한다", () => {
+    const stock = overviewIntent("QQQ는?", prev, positions);
+    expect(stock).toEqual({ days: 14, focus: "QQQ", purpose: "stock" });
+    const month = overviewIntent("한 달은?", stock, positions);
+    expect(month).toEqual({ days: 30, focus: "QQQ", purpose: "stock" });
+    expect(overviewIntent("왜 떨어졌어?", month, positions)?.focus).toBe("QQQ");
+    expect(overviewIntent("구글은 왜 떨어졌어?", month, positions)?.focus).toBe("GOOGL");
+  });
+  it.each(["QQQ 2주 매수 500달러", "애플 올해 수익률 알려줘", "QQQ 배당 이력", "어제 미장 어땠어?", "보유 종목 하루 뉴스", "오늘 저녁 뭐 먹지?"])("기존 분류 유지 %s",
+    text => expect(overviewIntent(text, prev, positions)).toBeUndefined());
+});

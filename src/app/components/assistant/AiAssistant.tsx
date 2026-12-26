@@ -239,7 +239,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     const rule = route === "trade" ? undefined : approvedIntent(text, rules);
     const plan: OverviewContext | undefined = rule === "PORTFOLIO_OVERVIEW"
       ? { days: period(text), purpose: "overview" }
-      : !rule ? overviewIntent(text, context) : undefined;
+      : !rule ? overviewIntent(text, context, holdings) : undefined;
     const stockAnalysis = scope && !(mentionsAlphabet(text) && /수익률/.test(text))
       ? /매수.*미리보기/.test(text)
         ? "매수 미리보기"

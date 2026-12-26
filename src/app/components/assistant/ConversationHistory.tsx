@@ -100,8 +100,7 @@ export function ConversationHistory({ version, current, disabled, onOpen }: Prop
             }
           }} />
       )}
-      <div className="history-list min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {busy && <p role="status">불러오는 중…</p>}
+      <div aria-busy={busy} className="history-list min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {error && <p role="alert">{error} <button onClick={() => setRetry(n => n + 1)}>다시 불러오기</button></p>}
         {!busy && !error && !results.length && <p className="py-6 text-center text-xs">
           {query ? "일치하는 질문이 없습니다." : "저장된 대화가 없습니다."}

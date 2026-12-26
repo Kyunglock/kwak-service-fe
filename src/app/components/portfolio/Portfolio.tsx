@@ -1,3 +1,4 @@
+import { TradeAssistantDialog } from "./TradeAssistantDialog";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Briefcase, FolderOpen, Settings } from "lucide-react";
 import type { PortfolioResponse, StockPrice, PortfolioItemResponse, TransactionResponse } from "@/app/types";
@@ -28,6 +29,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
   const [transactions, setTransactions] = useState<TransactionResponse[]>([]);
   const [tradeDialogStocks, setTradeDialogStocks] = useState<StockWithPrice[]>([]);
   const [loading, setLoading] = useState(true);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isManagePortfolioOpen, setIsManagePortfolioOpen] = useState(false);
   const [openTradeAfterPortfolio, setOpenTradeAfterPortfolio] = useState(false);
@@ -78,7 +80,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
   useEffect(() => {
     if (openTradeAfterPortfolio && currentPortfolioId) {
       setOpenTradeAfterPortfolio(false);
-      setIsAddDialogOpen(true);
+      setAssistantOpen(true);
     }
   }, [openTradeAfterPortfolio, currentPortfolioId]);
 
@@ -139,19 +141,24 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
   };
 
   // TradeDialog는 전체 종목 검색이 필요 — 다이얼로그 첫 오픈 시에만 로드
-  const handleAddClick = useCallback(() => {
+  const openManualTrade = () => {
+    setAssistantOpen(false);
     if (tradeDialogStocks.length === 0) {
       getStocksWithPrice()
         .then((res) => setTradeDialogStocks(res.data.data ?? []))
         .catch(() => {});
     }
+    setIsAddDialogOpen(true);
+  };
+
+  const handleAddClick = useCallback(() => {
     if (!currentPortfolioId) {
       setOpenTradeAfterPortfolio(true);
       setIsManagePortfolioOpen(true);
     } else {
-      setIsAddDialogOpen(true);
+      setAssistantOpen(true);
     }
-  }, [currentPortfolioId, tradeDialogStocks.length]);
+  }, [currentPortfolioId]);
 
   const handlePortfolioChange = useCallback(async () => {
     await fetchPortfolios();
@@ -221,6 +228,17 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         onPortfolioChange={handlePortfolioChange}
         onPortfolioDeleted={handlePortfolioDeleted}
       />
+      {assistantOpen && (
+        <TradeAssistantDialog
+          key={currentPortfolioId}
+          portfolioId={currentPortfolioId}
+          portfolioName={portfolios.find(p => p.portfolioId === currentPortfolioId)?.portfolioNm}
+          holdings={positions}
+          onClose={() => setAssistantOpen(false)}
+          onManual={openManualTrade}
+          onSaved={handleTradeComplete}
+        />
+      )}
       <TradeDialog
         open={isAddDialogOpen}
         onOpenChange={setIsAddDialogOpen}

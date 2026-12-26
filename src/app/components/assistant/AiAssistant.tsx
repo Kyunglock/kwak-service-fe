@@ -584,7 +584,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         ) : (
           <>
             {/* 대화 */}
-            <div ref={chatRef} className="flex-1 overflow-y-auto min-h-0 space-y-4 pr-1">
+            <div ref={chatRef} className="ai-chat flex-1 overflow-y-auto min-h-0 space-y-4">
               {messages.map((m) =>
                 m.role === "user" ? (
                   <div key={m.id} className="flex justify-end">

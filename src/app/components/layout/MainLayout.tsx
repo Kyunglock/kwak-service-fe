@@ -23,6 +23,8 @@ import { Star, X, Menu, Search } from "lucide-react";
 import { Button } from "@/app/components/ui/form/button";
 import { useStockPrice } from "@/app/hooks/useStockPrice";
 import { MobileAlert } from "@/app/components/ui/feedback/mobile-alert";
+import { ConversationHistory } from "../assistant/ConversationHistory";
+import type { Turn } from "@/app/services/conversationService";
 import { SideMenu } from "./SideMenu";
 
 const Portfolio = lazy(() => import("@/app/components/portfolio/Portfolio").then(m => ({ default: m.Portfolio })));
@@ -63,6 +65,16 @@ export function MainLayout() {
   const [incompleteSurveyCount, setIncompleteSurveyCount] = useState(0);
   // 관리자 여부 (null = 확인 중). 활동 내역 탭은 관리자 전용
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [selection, setSelection] = useState<{ id: string; turns: Turn[] }>();
+  const [chat, setChat] = useState({ current: "", disabled: false });
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const refreshHistory = useCallback(() => setHistoryVersion(v => v + 1), []);
+  useEffect(() => {
+    if (activeTab !== "assistant") {
+      setSelection(undefined);
+      setChat({ current: "", disabled: false });
+    }
+  }, [activeTab]);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [surveyInputKeyword, setSurveyInputKeyword] = useState("");
   const [surveyKeyword, setSurveyKeyword] = useState("");
@@ -187,7 +199,14 @@ export function MainLayout() {
           onLogout={handleLogout}
           onNavigateToLogin={() => navigate("/login")}
           onNavigateToAdmin={() => navigate("/admin/login")}
-        />
+        >
+          {isLoggedIn && <ConversationHistory {...chat} version={historyVersion}
+            onOpen={(id, turns) => {
+              setSelection({ id, turns });
+              if (activeTab !== "assistant") setActiveTab("assistant");
+              setIsMenuOpen(false);
+            }} />}
+        </SideMenu>
 
         {/* 메인 콘텐츠 영역 */}
         <div className="flex-1 flex flex-col min-w-0">
@@ -229,7 +248,7 @@ export function MainLayout() {
                 </TabsContent>
 
                 <TabsContent value="assistant" className="mt-0">
-                  <AiAssistant stockPrices={stockPrices} />
+                  <AiAssistant stockPrices={stockPrices} selection={selection} onStatus={setChat} onSaved={refreshHistory} />
                 </TabsContent>
 
                 <TabsContent value="survey" className="mt-0">

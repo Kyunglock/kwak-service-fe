@@ -733,3 +733,34 @@ test('둘 다 상승하면 최저 등락률 종목의 하락 전제를 정정하
   await expect(page.getByText(/QQQ의 비교 종가가 부족/)).toBeVisible();
   expect(calls).toBe(1);
 });
+
+test('보유 종목 요약에서 한 종목을 골라 상세 조회하고 개별 뉴스도 이어 묻는다', async ({ page }) => {
+  await mockDashboard(page);
+  const requests: unknown[] = [];
+  await page.route('**/qa/ask', route => {
+    const data = route.request().postDataJSON();
+    requests.push(data);
+    return route.fulfill({ json: { data: {
+      questionType: data.holdingsNewsPortfolioId ? 'HOLDINGS_NEWS' : 'DAY_NEWS',
+      answer: '기사 응답 ' + requests.length,
+    } } });
+  });
+  await page.goto('/?tab=assistant');
+  const ask = async (text: string) => {
+    await page.getByLabel('메시지 입력').fill(text);
+    await page.getByLabel('메시지 입력').press('Enter');
+  };
+  await ask('보유 종목 하루 뉴스');
+  await page.getByLabel('자세히 볼 뉴스 종목').selectOption('GOOGL');
+  await page.getByRole('button', { name: '자세하게 질문하기' }).click();
+  await expect(page.getByText('기사 응답 2')).toBeVisible();
+  expect(requests[1]).toEqual({ text: '보유 종목 하루 뉴스', holdingsNewsPortfolioId: 1,
+    detailedNews: true, holdingTicker: 'GOOGL' });
+  await ask('어제 애플 뉴스');
+  await expect(page.getByText('기사 응답 3')).toBeVisible();
+  await ask('더 자세히 설명해줘');
+  await expect(page.getByText('기사 응답 4')).toBeVisible();
+  expect(requests[3]).toEqual({ text: '어제 애플 뉴스', detailedNews: true });
+  await page.getByRole('button', { name: '새 대화' }).click();
+  await expect(page.getByRole('button', { name: '자세하게 질문하기' })).toHaveCount(0);
+});

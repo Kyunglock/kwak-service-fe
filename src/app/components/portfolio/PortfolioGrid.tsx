@@ -1,5 +1,5 @@
 import { getPortfolioLayout, savePortfolioLayout, type PortfolioLayout } from '@/app/services/portfolioService';
-import { Children, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import GridLayout, { type Layout } from 'react-grid-layout';
 import { PortfolioActions } from "./PortfolioActions";
 import { Check, GripHorizontal, Plus, RotateCcw } from 'lucide-react';
@@ -160,7 +160,9 @@ export function PortfolioGrid({ children, portfolioId, onAddClick }: PortfolioGr
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const cols = width >= 1000 ? 12 : width >= 610 ? 6 : 2;
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // 전환 직후 첫 페인트에도 카드가 보이도록 ResizeObserver 통지 전에 측정한다.
+    setWidth(ref.current!.getBoundingClientRect().width);
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width;
       if (width) setWidth(width);

@@ -785,6 +785,25 @@ for (const width of [320, 390, 1440]) {
       expect(Math.abs(b.y + b.height / 2 - box.y - box.height / 2)).toBeLessThan(2);
     await button('통화 전환').click();
     await button('매수/매도').click();
+    await page.getByRole('dialog', { name: 'AI 어시스턴트' }).getByRole('button', { name: '직접 입력하기' }).click();
     await expect(page.getByRole('dialog', { name: '거래하기' })).toBeVisible();
   });
 }
+
+test('매매 팝업은 저장 후 닫히고 보유 내역을 갱신한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  await page.goto('/?tab=portfolio');
+  await page.getByRole('button', { name: '매수/매도' }).click();
+  const dialog = page.getByRole('dialog', { name: 'AI 어시스턴트' });
+  await dialog.getByRole('textbox').fill('애플 2주 매수 단가 80달러');
+  await dialog.getByRole('button', { name: '매매 내역 분석' }).click();
+  let saves = 0;
+  page.on('request', request => {
+    if (request.url().endsWith('/trades/capture/confirm')) saves++;
+  });
+  await dialog.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('$7,410.00', { exact: true }).first()).toBeVisible();
+  expect(saves).toBe(1);
+  expect(errors).toEqual([]);
+});

@@ -32,6 +32,7 @@ const GuruPortfolio = lazy(() => import("@/app/components/guru/GuruPortfolio").t
 const WeatherDashboard = lazy(() => import("@/app/components/market/weather/WeatherDashboard").then(m => ({ default: m.WeatherDashboard })));
 const InvestorTypeDashboard = lazy(() => import("@/app/components/market/InvestorTypeDashboard").then(m => ({ default: m.InvestorTypeDashboard })));
 const StockRecommendations = lazy(() => import("@/app/components/market/StockRecommendations").then(m => ({ default: m.StockRecommendations })));
+const AnswerReviews = lazy(() => import("../activity/AnswerReviews"));
 const ActivityLog = lazy(() => import("@/app/components/activity/ActivityLog").then(m => ({ default: m.ActivityLog })));
 
 /** URL 에 tab 이 없을 때 보여줄 화면. 서비스의 첫 인상을 AI 어시스턴트로 잡는다. */
@@ -137,7 +138,7 @@ export function MainLayout() {
 
   // 관리자가 아닌데 URL로 활동 내역 탭 진입 시 기본 탭으로 이동
   useEffect(() => {
-    if (activeTab === "activity" && isAdmin === false) {
+    if ((activeTab === "activity" || activeTab === "learning") && isAdmin === false) {
       setActiveTab(DEFAULT_TAB);
     }
   }, [activeTab, isAdmin, setActiveTab]);
@@ -325,6 +326,9 @@ export function MainLayout() {
                   />
                 </TabsContent>
 
+                <TabsContent value="learning" className="mt-0">
+                  {isAdmin === true && <AnswerReviews />}
+                </TabsContent>
                 <TabsContent value="activity" className="mt-0">
                   {isAdmin === true && (
                     <div className="w-full max-w-4xl mx-auto">

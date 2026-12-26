@@ -18,6 +18,17 @@
 .desk-menu nav > button {
   font-size: 14px;
 }
+.desk-menu .menu-label, .desk-menu .history-section {
+  color: #bedbff;
+  border-color: rgb(255 255 255 / 15%);
+}
+.desk-menu .history-search {
+  color: white;
+  background: rgb(255 255 255 / 5%);
+  border-color: rgb(255 255 255 / 20%);
+}
+.desk-menu .history-search::placeholder { color: rgb(190 219 255 / 70%); }
+.desk-menu .history-search:focus { border-color: #8ec5ff; }
 .desk-menu .history-list {
   scrollbar-width: thin;
   scrollbar-color: #49607e transparent;

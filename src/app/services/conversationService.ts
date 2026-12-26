@@ -1,7 +1,14 @@
 import api from "@/app/utils/apiClient";
 import type { MarketQuestionFollowUp, MarketQuestionSource } from "@/app/types";
 
+export type OverviewContext = { days: number; focus?: string; purpose: "overview" | "best" | "worst" | "why" };
+export type Vote = "UP" | "DOWN" | "NONE";
 export type Turn = {
+  replyId?: string;
+  vote?: Vote;
+  context?: OverviewContext;
+  failed?: boolean;
+  intent?: string;
   question: string;
   answer: string;
   portfolioId?: number;

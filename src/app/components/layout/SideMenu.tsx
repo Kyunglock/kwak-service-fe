@@ -1,5 +1,5 @@
 import { Button } from "@/app/components/ui/form/button";
-import { MessageSquare, LayoutDashboard, History, LogOut, LogIn, Shield, X } from "lucide-react";
+import { MessageSquare, LayoutDashboard, History, ClipboardCheck, LogOut, LogIn, Shield, X } from "lucide-react";
 interface SideMenuProps {
   children: React.ReactNode;
   isOpen: boolean;
@@ -97,12 +97,12 @@ export function SideMenu({
         {/* 네비게이션 */}
         <nav className="min-h-0 flex-1 flex flex-col overflow-y-auto p-3 [&>button]:shrink-0">
           <div className="space-y-2 shrink-0">
-            <h2 className="px-3 text-xs font-semibold text-blue-200">메뉴</h2>
+            <h2 className="px-3 text-xs font-semibold menu-label">메뉴</h2>
             {(
               [
                 ["portfolio", "포트폴리오", LayoutDashboard],
                 ["assistant", "AI 어시스턴트", MessageSquare],
-                ...(isAdmin ? [["activity", "활동 내역", History] as const] : []),
+                ...(isAdmin ? [["activity", "활동 내역", History] as const, ["learning", "답변 검토", ClipboardCheck] as const] : []),
               ] as const
             ).map(([id, name, Icon]) => (
               <button

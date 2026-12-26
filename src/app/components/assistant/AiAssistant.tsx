@@ -14,7 +14,10 @@ import { askMarketQuestion } from "@/app/services/marketQuestionService";
 import { SUPPORTED_QUESTIONS_GUIDE, isDividendAnalysisQuestion, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 import { MiniPortfolio } from "./MiniPortfolio";
-import { appendTurn, type Turn } from "@/app/services/conversationService";
+import { approvedIntent, overview, overviewIntent, period, type Rule } from "./overview";
+import { AnswerFeedback } from "./AnswerFeedback";
+import api from "@/app/utils/apiClient";
+import { appendTurn, conversationPath, type OverviewContext, type Turn } from "@/app/services/conversationService";
 import type { StockPrice } from "@/app/types";
 
 import { loadReview } from "./loadReview";
@@ -37,6 +40,9 @@ type Message =
       kind: "text";
       text: string;
       tone?: "error";
+      clarify?: boolean;
+      replyId?: string;
+      vote?: Turn["vote"];
       analysis?: string;
       sources?: MarketQuestionSource[];
     }
@@ -70,6 +76,15 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
   const [portfolioLoaded, setPortfolioLoaded] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversation, setConversation] = useState("");
+  const [context, setContext] = useState<OverviewContext>();
+  const [rules, setRules] = useState<Rule[]>([]);
+  useEffect(() => {
+    let active = true;
+    api.get(conversationPath + "/rules").then(res => {
+      if (active && Array.isArray(res.data.data)) setRules(res.data.data.filter((r: Rule) => r.intent));
+    }).catch(() => { /* 승인된 예시 조회 실패 시 기본 분류 유지 */ });
+    return () => { active = false; };
+  }, []);
   const [writing, setWriting] = useState(0);
   const [historyError, setHistoryError] = useState(false);
   const writes = useRef(Promise.resolve());
@@ -166,6 +181,16 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setActive(name);
     setShowResults(showOnMobile);
   };
+  function reply(turn: Turn) {
+    const replyId = crypto.randomUUID();
+    const failed = !!turn.failed || !!turn.followUp || turn.intent === "UNKNOWN" ||
+      /찾지 못했|이해하지 못했|조회할 수 없|지원하지 않|읽지 못했|다시 시도해/.test(turn.answer);
+    setContext(turn.context);
+    record({ ...turn, replyId, failed });
+    push({ id: nextId(), role: "assistant", kind: "text", text: turn.answer,
+      analysis: turn.analysis, sources: turn.sources, replyId, clarify: turn.intent === "UNKNOWN" || turn.followUp?.awaiting === "STOCK", tone: turn.intent === "FAILED" ? "error" : undefined });
+  }
+
   function record(turn: Turn) {
     const id = conversation || crypto.randomUUID();
     setConversation(id);
@@ -193,6 +218,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
       reviewTopic(turn.question, prev) ?? (asksReceivedDividends(turn.question) ? "dividend" : undefined), undefined));
     setGroup(0);
     setScope(last?.scope || "");
+    setContext(last?.portfolioId === undefined || portfolios.some(p => p.portfolioId === last.portfolioId) ? last?.context : undefined);
     setFollowUp(last?.followUp ?? null);
     setActive("");
     setPanels([]);
@@ -202,13 +228,18 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setMessages(turns.flatMap<Message>(turn => [
       { id: nextId(), role: "user", text: turn.question },
       { id: nextId(), role: "assistant", kind: "text", text: turn.answer,
-        sources: turn.sources, analysis: turn.analysis },
+        replyId: turn.replyId, vote: turn.vote, sources: turn.sources, analysis: turn.analysis },
     ]));
   }, [selection, portfolioLoaded, portfolios]);
   const send = async (overrideText?: string) => {
     if (pending) return;
     const text = (overrideText ?? input).trim();
     if (!text) return;
+    const route = routeInput({ text, hasFollowUp: !!followUp });
+    const rule = route === "trade" ? undefined : approvedIntent(text, rules);
+    const plan: OverviewContext | undefined = rule === "PORTFOLIO_OVERVIEW"
+      ? { days: period(text), purpose: "overview" }
+      : !rule ? overviewIntent(text, context) : undefined;
     const stockAnalysis = scope && !(mentionsAlphabet(text) && /수익률/.test(text))
       ? /매수.*미리보기/.test(text)
         ? "매수 미리보기"
@@ -218,7 +249,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
             ? "종목 개요"
             : ""
       : "";
-    const reviewRequest = reviewTopic(text, topic) ?? (asksReceivedDividends(text) ? "dividend" : undefined);
+    const reviewRequest = plan || rule ? undefined : reviewTopic(text, topic) ?? (asksReceivedDividends(text) ? "dividend" : undefined);
     setTopic(undefined);
     const analysis = stockAnalysis
       ? scope + " · " + stockAnalysis
@@ -229,10 +260,9 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           : /투자.*성향|성향.*점검/.test(text)
             ? "투자 성향 점검"
             : "";
-    if (!reviewRequest && analysis && (stockAnalysis === "매수 미리보기" || !/매수|매도|샀어|팔았/.test(text))) {
+    if (!plan && !rule && !reviewRequest && analysis && (stockAnalysis === "매수 미리보기" || !/매수|매도|샀어|팔았/.test(text))) {
       push({ id: nextId(), role: "user", text });
-      push({ id: nextId(), role: "assistant", kind: "text", text: analysis + " 탭을 열었어요.", analysis });
-      record({ question: text, answer: analysis + " 탭을 열었어요.", analysis });
+      reply({ question: text, answer: analysis + " 탭을 열었어요.", analysis, intent: "PANEL" });
       openPanel(analysis);
       setInput("");
       setFollowUp(null);
@@ -240,17 +270,18 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     }
 
     // 되묻기에 답하는 중이면 짧은 답도 질문 경로로 간다(routeInput 참고).
-    const route = routeInput({ text, hasFollowUp: !!followUp });
-    const isQuestion = !!reviewRequest || route !== "trade";
-    const holdingsNews = isQuestion && isHoldingsNewsQuestion(text);
-    const carriedFollowUp = isQuestion && !holdingsNews ? followUp : null;
+    const isQuestion = !!plan || !!reviewRequest || route !== "trade";
+    const holdingsNews = rule ? rule === "HOLDINGS_NEWS" : isQuestion && isHoldingsNewsQuestion(text);
+    const briefing = rule === "MARKET_BRIEFING" || isMarketBriefingQuestion(text);
+    const portfolioQuery = /포트폴리오|보유|내\s*계좌|(?:가진|들고\s*있는)\s*(주식|종목)/.test(text);
+    const carriedFollowUp = isQuestion && !rule && !holdingsNews && !briefing && !portfolioQuery ? followUp : null;
 
-    if ((!isQuestion || holdingsNews || reviewRequest) && !portfolioId) {
+    if ((!isQuestion || plan || holdingsNews || reviewRequest) && !portfolioId) {
       push({
         id: nextId(),
         role: "assistant",
         kind: "text",
-        text: reviewRequest ? "분석할 포트폴리오를 선택해 주세요." : holdingsNews ? "보유 종목을 조회할 포트폴리오를 선택해 주세요." : "기록을 담을 포트폴리오를 준비하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.",
+        text: plan || reviewRequest ? "분석할 포트폴리오를 선택해 주세요." : holdingsNews ? "보유 종목을 조회할 포트폴리오를 선택해 주세요." : "기록을 담을 포트폴리오를 준비하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.",
         tone: "error",
       });
       return;
@@ -267,37 +298,42 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setPending(true);
 
     try {
+      if (plan) {
+        const result = await overview(portfolioId, plan);
+        setScope("");
+        reply({ question: text, scope: "", intent: "PORTFOLIO_OVERVIEW", ...result });
+        return;
+      }
       if (reviewRequest) {
         const target = /전체포트폴리오|내포트폴리오|내계좌/.test(text.replace(/\s/g, "")) ? "" : scope;
         const result = await loadReview(reviewRequest, text, portfolioId, target);
         setScope(target);
         setTopic(reviewRequest);
-        record({ question: text, scope: target, ...result });
-        push({ id: nextId(), role: "assistant", kind: "text", text: result.answer, sources: result.sources });
+        reply({ question: text, scope: target, intent: reviewRequest, ...result });
         return;
       }
       if (isQuestion) {
-        const res = await askMarketQuestion(
-          route === "question" && scope && !holdingsNews && !carriedFollowUp && !text.includes(scope) && !isMarketBriefingQuestion(text) && !mentionsAlphabet(text)
-            ? scope + " " + text
-            : text,
-          carriedFollowUp,
-          holdingsNews ? portfolioId : undefined,
-          route === "ambiguous" ? { portfolioId: portfolioId || undefined, stockCd: scope || undefined } : undefined,
-        );
-        setFollowUp(res.data.data.followUp ?? null);
-        const { answer, sources, followUp: nextFollowUp } = res.data.data;
-        record({ question: text, answer, sources, followUp: nextFollowUp });
-        push({
-          id: nextId(),
-          role: "assistant",
-          kind: "text",
-          text: res.data.data.answer,
-          sources: res.data.data.sources ?? [],
-        });
+        const classify = !holdingsNews && !briefing && !carriedFollowUp &&
+          (!!rule || route === "ambiguous" || portfolioQuery || (!mentionsAlphabet(text) && /요새|요즘|근래/.test(text)));
+        const question = rule === "MARKET_BRIEFING" ? (/어제/.test(text) ? "어제 미장 요약" : "오늘 미장 요약")
+          : !classify && scope && !holdingsNews && !carriedFollowUp && !text.includes(scope) && !briefing && !mentionsAlphabet(text)
+            ? scope + " " + text : text;
+        const res = await askMarketQuestion(question, carriedFollowUp, holdingsNews ? portfolioId : undefined,
+          classify ? { portfolioId: portfolioId || undefined, stockCd: portfolioQuery ? undefined : scope || undefined } : undefined);
+        const { answer, sources, followUp: nextFollowUp, questionType } = res.data.data;
+        if (questionType === "PORTFOLIO_OVERVIEW" && portfolioId) {
+          setScope("");
+          reply({ question: text, scope: "", intent: questionType,
+            ...await overview(portfolioId, { days: period(text), purpose: "overview" }) });
+          return;
+        }
+        setFollowUp(nextFollowUp ?? null);
+        reply({ question: text, answer, sources, followUp: nextFollowUp, intent: questionType,
+          context: holdingsNews || questionType === "HOLDINGS_NEWS" ? { days: 1, purpose: "overview" } : undefined });
         return;
       }
 
+      setContext(undefined);
       const res = await captureTradeText(portfolioId, text);
       const draft = res.data.data;
 
@@ -320,6 +356,10 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         });
       }
     } catch {
+      if (isQuestion) {
+        reply({ question: text, answer: "지금은 내용을 읽지 못했어요. 잠시 후 다시 시도해 주세요.", failed: true, intent: "FAILED", context });
+        return;
+      }
       // 인터셉터가 토스트를 띄우지만, 대화가 응답 없이 끊긴 것처럼 보이면 안 된다
       push({
         id: nextId(),
@@ -378,6 +418,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           setActive("");
           setShowResults(false);
           setFollowUp(null);
+          setContext(undefined);
           setTopic(undefined);
           setMessages([]);
           setConversation("");
@@ -397,6 +438,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         disabled={pending}
         value={scope}
         onChange={(e) => {
+          setContext(undefined);
           setTopic(undefined);
           setScope(e.target.value);
           setFollowUp(null);
@@ -544,6 +586,16 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
                     )}
                     {m.kind === "text" && m.sources && m.sources.length > 0 && (
                       <SourceList sources={m.sources} />
+                    )}
+                    {m.kind === "text" && m.clarify && m === messages[messages.length - 1] && (
+                      <div className="flex flex-wrap gap-2">
+                        {["내 포트폴리오 요약", "보유 종목 하루 뉴스", "오늘 미장 요약"].map(label =>
+                          <button key={label} disabled={pending} className="rounded-full border px-3 py-1.5 text-xs hover:bg-accent"
+                            onClick={() => send(label)}>{label}</button>)}
+                      </div>
+                    )}
+                    {m.kind === "text" && m.replyId && conversation && (
+                      <AnswerFeedback conversation={conversation} replyId={m.replyId} initial={m.vote} disabled={writing > 0} />
                     )}
                     {m.kind === "draft" && <TradeDraftCard draft={m.draft} onSaved={handleSaved} holdings={holdings} />}
                   </div>

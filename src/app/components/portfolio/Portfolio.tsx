@@ -230,7 +230,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
       />
       {assistantOpen && (
         <TradeAssistantDialog
-          key={currentPortfolioId}
+          key={`trade-assistant-${currentPortfolioId}`}
           portfolioId={currentPortfolioId}
           portfolioName={portfolios.find(p => p.portfolioId === currentPortfolioId)?.portfolioNm}
           holdings={positions}

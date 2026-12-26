@@ -852,3 +852,43 @@ test('포트폴리오 전환 중 기존 카드를 유지하고 늦은 응답을 
   await expect(summary).toContainText('$300.00');
   expect(errors).toEqual([]);
 });
+
+test('종가 응답이 늦어도 자산 추이 차트를 유지하고 계좌와 함께 교체한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  const portfolios = [1, 2].map(portfolioId => ({ portfolioId, portfolioNm: '계좌' + portfolioId }));
+  const data = (stockCd: string, qty: number) => ({
+    portfolios, activePortfolioId: 1,
+    positions: [{ stockCd, holdQty: qty, buyPrice: 80, buyAmount: 80 * qty, currency: 'USD', closePrice: 100 }],
+    transactions: [{ stockCd, transId: 1, currency: 'USD', transDt: '2025-01-01', transType: 'BUY', qty, price: 80, amount: 80 * qty }],
+  });
+  await page.route('**/portfolios/dashboard', r => r.fulfill({ json: { data: data('AAPL', 1) } }));
+  await page.route('**/portfolios/2/detail', r => r.fulfill({ json: { data: data('MSFT', 2) } }));
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/history/batch?**', async r => {
+    const stockCd = new URL(r.request().url()).searchParams.get('codes');
+    if (stockCd === 'MSFT') await waiting;
+    const points = [0, 1, 2].map(i => ({
+      stockCd, date: new Date(Date.now() - (3 - i) * 86400000).toISOString().slice(0, 10),
+      close: stockCd === 'MSFT' ? 100 - i : 100 + i,
+    }));
+    await r.fulfill({ json: { data: points } });
+  });
+  await page.goto('/?tab=portfolio');
+  const chart = page.locator('[data-card="trend"] .recharts-surface');
+  const line = chart.locator('.recharts-area-curve');
+  await expect(line).toBeVisible();
+  const initial = await line.getAttribute('d');
+  const svg = await chart.elementHandle();
+  const requested = page.waitForRequest(r => r.url().includes('history/batch?codes=MSFT'));
+  await page.getByRole('button', { name: '계좌2' }).click();
+  await requested;
+  await expect(line).toHaveAttribute('d', initial!);
+  await expect(page.locator('[data-card="summary"]')).toContainText('$100.00');
+  release();
+  await expect(page.locator('[data-card="summary"]')).toContainText('$200.00');
+  await expect(line).toBeVisible();
+  await expect(line).not.toHaveAttribute('d', initial!);
+  expect(await svg!.evaluate(el => el.isConnected)).toBe(true);
+  expect(errors).toEqual([]);
+});

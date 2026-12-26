@@ -15,6 +15,7 @@ import { ManagePortfolioDialog } from "@/app/components/portfolio/ManagePortfoli
 import { PositionList } from "@/app/components/portfolio/PositionList";
 import { TradeHistoryList } from "@/app/components/portfolio/TradeHistoryList";
 import { HoldingsDesk } from "./HoldingsDesk";
+import { loadPriceHistory, type PriceHistory } from "./portfolioPriceHistory";
 import { PortfolioActions } from "./PortfolioActions";
 import { MarketBriefingModal } from "@/app/components/market/MarketBriefingModal";
 
@@ -52,6 +53,8 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
   }));
 
   const latestRequest = useRef<symbol | null>(null);
+  const [history, setHistory] = useState<PriceHistory>();
+  const historyRequest = useRef<AbortController | null>(null);
 
   // 탭 최초 진입 — 1 call로 포트폴리오 목록 + positions + transactions 수신
   useEffect(() => {
@@ -69,13 +72,22 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         setCurrentPortfolioId(defaultId);
         setPositions(data.positions ?? []);
         setTransactions(data.transactions ?? []);
+        const controller = new AbortController();
+        historyRequest.current = controller;
+        void loadPriceHistory(data.positions ?? [], data.transactions ?? [], controller.signal)
+          .then(result => {
+            if (!controller.signal.aborted) setHistory(current => current ?? result);
+          });
       } catch {
         // apiClient 인터셉터에서 에러 처리됨
       } finally {
         if (request === latestRequest.current) setLoading(false);
       }
     })();
-    return () => { latestRequest.current = null; };
+    return () => {
+      latestRequest.current = null;
+      historyRequest.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -95,6 +107,13 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
       const res = await getPortfolioDetail(portfolioId);
       if (request !== latestRequest.current) return;
       const data = res.data.data;
+      // 차트와 보유 내역은 같은 계좌의 데이터로 한 번에 교체한다.
+      const controller = historyRequest.current ??= new AbortController();
+      const nextHistory = await loadPriceHistory(
+        data.positions ?? [], data.transactions ?? [], controller.signal, history,
+      );
+      if (request !== latestRequest.current) return;
+      setHistory(nextHistory);
       setCurrentPortfolioId(portfolioId);
       setPositions(data.positions ?? []);
       setTransactions(data.transactions ?? []);
@@ -106,7 +125,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [history]);
 
   const handleTradeComplete = useCallback(async () => {
     await fetchPortfolioDetail(currentPortfolioId);
@@ -274,7 +293,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         {!loading &&
           (currentPortfolioId && positions.length ? (
             <HoldingsDesk
-              key={currentPortfolioId}
+              history={history}
               onAddClick={handleAddClick}
               portfolioId={currentPortfolioId}
               positions={positions}

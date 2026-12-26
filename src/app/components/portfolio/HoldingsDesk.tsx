@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { dividendLoader } from '@/app/services/dividendService';
 import { DividendCard } from './DividendCard';
 import type { PortfolioItemResponse, TransactionResponse, StockPrice } from '@/app/types';
-import api from '@/app/utils/apiClient';
+import type { Point, PriceHistory } from './portfolioPriceHistory';
 import { useCurrency } from '@/app/contexts/CurrencyContext';
 import { PortfolioGrid } from './PortfolioGrid';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from 'recharts';
 
-type Point = { date: string; close: number; stockCd: string };
 type Props = {
   onAddClick: () => void;
   portfolioId: number;
+  history?: PriceHistory;
   positions: PortfolioItemResponse[];
   transactions: TransactionResponse[];
   stockPrices?: Record<string, StockPrice>;
@@ -37,7 +37,7 @@ function Spark({ values }: { values: number[] }) {
     </svg>
   );
 }
-export function HoldingsDesk({ onAddClick, portfolioId, positions, transactions, stockPrices, children }: Props) {
+export function HoldingsDesk({ onAddClick, portfolioId, history, positions, transactions, stockPrices, children }: Props) {
   const loadDividends = useMemo(() => dividendLoader(portfolioId), [portfolioId]);
   const { convert, currency } = useCurrency();
   const fmt = (v: number) =>
@@ -55,34 +55,13 @@ export function HoldingsDesk({ onAddClick, portfolioId, positions, transactions,
     key: 'value',
     dir: -1,
   });
-  const [points, setPoints] = useState<Point[]>([]);
-  const [status, setStatus] = useState('종가를 불러오는 중입니다.');
-  const codes = Array.from(new Set([...positions, ...transactions].map((x) => x.stockCd)))
-    .sort()
-    .join(',');
-  useEffect(() => {
-    const controller = new AbortController();
-    const list = codes.split(',').filter(Boolean);
-    const requests = [];
-    for (let i = 0; i < list.length; i += 50)
-      requests.push(
-        api.get<{ data: Point[] }>('/api/v1/stocks/price/history/batch', {
-          params: { codes: list.slice(i, i + 50).join(',') },
-          signal: controller.signal,
-        }),
-      );
-    Promise.all(requests)
-      .then((rs) => {
-        if (!controller.signal.aborted) {
-          setPoints(rs.flatMap((r) => r.data.data ?? []));
-          setStatus('해당 기간의 종가 기록이 부족합니다.');
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setStatus('종가 이력을 불러오지 못했습니다.');
-      });
-    return () => controller.abort();
-  }, [codes]);
+  useLayoutEffect(() => {
+    select('');
+    setDetail(false);
+  }, [portfolioId]);
+  const points = history?.points ?? [];
+  const status = !history ? '종가를 불러오는 중입니다.'
+    : history.failed ? '종가 이력을 불러오지 못했습니다.' : '해당 기간의 종가 기록이 부족합니다.';
   const cutoff = (m: number) => {
     const d = new Date();
     d.setMonth(d.getMonth() - m);
@@ -361,8 +340,8 @@ export function HoldingsDesk({ onAddClick, portfolioId, positions, transactions,
           </>
         )}
       </section>
-      <DividendCard positions={positions} load={loadDividends} />
-      <DividendCard positions={positions} load={loadDividends} monthly />
+      <DividendCard key={"dividends-" + portfolioId} positions={positions} load={loadDividends} />
+      <DividendCard key={"monthly-" + portfolioId} positions={positions} load={loadDividends} monthly />
     </PortfolioGrid>
   );
 }

@@ -1,5 +1,5 @@
 import { getPortfolioLayout, savePortfolioLayout, type PortfolioLayout } from '@/app/services/portfolioService';
-import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Children, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import GridLayout, { type Layout } from 'react-grid-layout';
 import { PortfolioActions } from "./PortfolioActions";
 import { Check, GripHorizontal, Plus, RotateCcw } from 'lucide-react';
@@ -76,6 +76,7 @@ function Cards({ children, width, cols, portfolioId, onAddClick }: GridProps) {
   const [draft, setDraft] = useState<CardLayout[] | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'loadError' | 'saveError'>('loading');
   const [retry, setRetry] = useState(0);
+  const layoutOwner = useRef(0);
   const editing = draft !== null;
   const saving = status === 'saving';
   const visible = (draft ?? layout).filter(card => !card.hidden);
@@ -85,7 +86,10 @@ function Cards({ children, width, cols, portfolioId, onAddClick }: GridProps) {
     setDraft(current => current?.map(card => next.find(item => item.i === card.i) ?? card) ?? null);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // 계좌가 바뀌어도 차트는 유지하고 이전 계좌의 편집과 저장 응답만 분리한다.
+    layoutOwner.current++;
+    setDraft(null);
     let active = true;
     async function load() {
       setStatus('loading');
@@ -99,20 +103,27 @@ function Cards({ children, width, cols, portfolioId, onAddClick }: GridProps) {
       setLayout(saved ? adapt(saved, cols) : defaults(cols));
       setStatus('ready');
     }
-    load().catch(() => { if (active) setStatus('loadError'); });
+    load().catch(() => {
+      if (active) {
+        setLayout(defaults(cols));
+        setStatus('loadError');
+      }
+    });
     return () => { active = false; };
   }, [portfolioId, cols, retry]);
 
   async function save() {
     if (!draft || saving) return;
+    const owner = layoutOwner.current;
     setStatus('saving');
     try {
       const saved = await savePortfolioLayout(portfolioId, pack(cols, draft));
+      if (owner !== layoutOwner.current) return;
       setLayout(adapt(saved, cols));
       setDraft(null);
       setStatus('ready');
     } catch {
-      setStatus('saveError');
+      if (owner === layoutOwner.current) setStatus('saveError');
     }
   }
 
@@ -170,6 +181,5 @@ export function PortfolioGrid({ children, portfolioId, onAddClick }: PortfolioGr
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, []);
-  const key = portfolioId + ':' + cols;
-  return <div ref={ref}>{width > 0 && <Cards onAddClick={onAddClick} width={width} key={key} cols={cols} portfolioId={portfolioId}>{children}</Cards>}</div>;
+  return <div ref={ref}>{width > 0 && <Cards onAddClick={onAddClick} width={width} key={cols} cols={cols} portfolioId={portfolioId}>{children}</Cards>}</div>;
 }

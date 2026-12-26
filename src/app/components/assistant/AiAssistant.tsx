@@ -14,7 +14,6 @@ import { askMarketQuestion } from "@/app/services/marketQuestionService";
 import { SUPPORTED_QUESTIONS_GUIDE, isDividendAnalysisQuestion, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 import { MiniPortfolio } from "./MiniPortfolio";
-import { ConversationHistory } from "./ConversationHistory";
 import { appendTurn, type Turn } from "@/app/services/conversationService";
 import type { StockPrice } from "@/app/types";
 
@@ -59,7 +58,12 @@ const FOLLOW_UP_HINTS: Record<MarketQuestionFollowUp["awaiting"], { label: strin
 let messageSeq = 0;
 const nextId = () => `m${++messageSeq}`;
 
-export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, StockPrice> }) {
+export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
+  stockPrices?: Record<string, StockPrice>;
+  selection?: { id: string; turns: Turn[] };
+  onStatus: (status: { current: string; disabled: boolean }) => void;
+  onSaved: () => void;
+}) {
   const [savedCodes, setSavedCodes] = useState<string[]>([]);
   const [portfolios, setPortfolios] = useState<PortfolioResponse[]>([]);
   const [portfolioId, setPortfolioId] = useState<number>(0);
@@ -167,12 +171,18 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
     setConversation(id);
     setWriting(n => n + 1);
     writes.current = writes.current
-      .then(async () => { await appendTurn(id, { portfolioId, scope, ...turn }); })
+      .then(async () => { await appendTurn(id, { portfolioId, scope, ...turn }); onSaved(); })
       .catch(() => setHistoryError(true))
       .finally(() => setWriting(n => n - 1));
   }
 
-  function openConversation(id: string, turns: Turn[]) {
+  useEffect(() => {
+    onStatus({ current: conversation, disabled: pending || writing > 0 || !portfolioLoaded });
+  }, [conversation, pending, writing, portfolioLoaded, onStatus]);
+
+  useEffect(() => {
+    if (!portfolioLoaded || !selection) return;
+    const { id, turns } = selection;
     const last = turns[turns.length - 1];
     if (last?.portfolioId && portfolios.some(p => p.portfolioId === last.portfolioId)) {
       setPortfolioId(last.portfolioId);
@@ -194,7 +204,7 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
       { id: nextId(), role: "assistant", kind: "text", text: turn.answer,
         sources: turn.sources, analysis: turn.analysis },
     ]));
-  }
+  }, [selection, portfolioLoaded, portfolios]);
   const send = async (overrideText?: string) => {
     if (pending) return;
     const text = (overrideText ?? input).trim();
@@ -471,7 +481,6 @@ export function AiAssistant({ stockPrices }: { stockPrices?: Record<string, Stoc
         </div>
       )}
       <div className="desk-panel flex flex-col min-w-0 min-h-0">
-        <ConversationHistory current={conversation} disabled={pending || writing > 0 || !portfolioLoaded} onOpen={openConversation} />
         {historyError && <p role="alert" className="mb-2 text-xs text-destructive">일부 질문을 대화 기록에 저장하지 못했습니다.</p>}
         {!isEmpty && <div className="mb-3">{picker}</div>}
         {portfolioLoaded && portfolios.length === 0 && (

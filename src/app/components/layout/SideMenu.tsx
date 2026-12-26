@@ -1,6 +1,7 @@
 import { Button } from "@/app/components/ui/form/button";
 import { MessageSquare, LayoutDashboard, History, LogOut, LogIn, Shield, X } from "lucide-react";
 interface SideMenuProps {
+  children: React.ReactNode;
   isOpen: boolean;
   onClose: () => void;
   isLoggedIn: boolean;
@@ -15,6 +16,7 @@ interface SideMenuProps {
 }
 
 export function SideMenu({
+  children,
   isOpen,
   onClose,
   isLoggedIn,
@@ -94,7 +96,8 @@ export function SideMenu({
 
         {/* 네비게이션 */}
         <nav className="flex-1 flex flex-col p-3 overflow-y-auto">
-          <div className="space-y-2 mb-auto">
+          <div className="space-y-2 shrink-0">
+            <h2 className="px-3 text-xs font-semibold text-blue-200">메뉴</h2>
             {(
               [
                 ["portfolio", "포트폴리오", LayoutDashboard],
@@ -113,6 +116,8 @@ export function SideMenu({
               </button>
             ))}
           </div>
+          {children}
+          <div className="mt-auto" />
           {isLoggedIn ? (
             <button
               onClick={handleLogout}

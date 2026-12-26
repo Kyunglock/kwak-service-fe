@@ -13,20 +13,20 @@ export type Trade = Pick<
 >;
 export type Point = { stockCd: string; date: string; close: number };
 export const starters = [
-  "안 팔았다면?",
-  "S&P500과 비교",
-  "배당·환차익 포함 총손익",
-  "내 매매 습관",
-  "내 계좌 왜 떨어졌어?",
+  "매도한 주식을 계속 보유했다면?",
+  "S&P500에 투자했다면?",
+  "배당과 환차익을 포함한 총손익은?",
+  "내 매매 습관은 어때?",
+  "오늘 내 종목은 얼마나 움직였어?",
 ];
 export const prompts = {
-  hold: ["가장 아쉬운 매도", "종목별로는?", "S&P500과 비교"],
+  hold: ["가장 아쉬운 매도", "내 매매 습관은 어때?", "S&P500과 비교"],
   SPY: ["그럼 QQQ는?", "매수일별로 보여줘", "안 팔았다면?"],
   QQQ: ["그럼 SPY는?", "매수일별로 보여줘", "안 팔았다면?"],
   profit: ["종목별로는?", "환차익만 보여줘", "받은 배당금"],
   habits: ["물타기 내역", "어떻게 개선해?", "가장 아쉬운 매도"],
   daily: ["하락 종목만", "상승 종목만", "보유 종목 하루 뉴스"],
-  dividend: ["배당·환차익 포함 총손익", "내 매매 습관", "S&P500과 비교"],
+  dividend: ["배당 포함 총손익", "예상 배당 분석", "S&P500과 비교"],
 };
 export type Topic = keyof typeof prompts;
 export function reviewTopic(text: string, prev?: Topic): Topic | undefined {
@@ -57,7 +57,7 @@ export function reviewTopic(text: string, prev?: Topic): Topic | undefined {
   )
     return "habits";
   if (
-    /(계좌|포트폴리오|내종목|내수익률|보유종목).*(떨어|하락|올랐|상승|왜내렸|등락|손실원인)/.test(
+    /(계좌|포트폴리오|내종목|내수익률|보유종목).*(떨어|하락|올랐|상승|왜내렸|얼마나움직|등락|손실원인)/.test(
       q,
     )
   )

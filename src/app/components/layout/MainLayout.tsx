@@ -173,7 +173,7 @@ export function MainLayout() {
     <CurrencyProvider>
       <MobileAlert />
       {needsNickname && <NicknameModal onComplete={() => setNeedsNickname(false)} />}
-      <div className="min-h-screen min-h-dvh bg-background text-foreground lg:flex">
+      <div className={`${activeTab === "assistant" ? "assistant-page" : "min-h-screen min-h-dvh"} bg-background text-foreground lg:flex`}>
         {/* 사이드바 (PC: 항상 표시, 모바일: 햄버거 토글) */}
         <SideMenu
           isOpen={isMenuOpen}

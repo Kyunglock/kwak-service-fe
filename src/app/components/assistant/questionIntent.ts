@@ -111,3 +111,7 @@ export const SUPPORTED_QUESTIONS_GUIDE = [
   "· 코카콜라 배당 이력 알려줘",
   "매매기록이라면 종목·수량·단가를 함께 적어 주세요. 예: 애플 10주를 230달러에 샀어",
 ].join("\n");
+
+export function isDividendAnalysisQuestion(text: string): boolean {
+  return /배당.*(분석|예상|내역|얼마|많은|보여)|예상.*배당/.test(text);
+}

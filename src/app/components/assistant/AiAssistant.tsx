@@ -15,6 +15,9 @@ import { SUPPORTED_QUESTIONS_GUIDE, isDividendAnalysisQuestion, isHoldingsNewsQu
 import { TradeDraftCard } from "./TradeDraftCard";
 import { MiniPortfolio } from "./MiniPortfolio";
 import { approvedIntent, overview, overviewIntent, period, type Rule } from "./overview";
+import { asksForDetail, detailRequest, newsFromTurn } from "./newsDetail";
+import { NewsDetailButton } from "./NewsDetailButton";
+import type { NewsRequest } from "@/app/services/conversationService";
 import { AnswerFeedback } from "./AnswerFeedback";
 import api from "@/app/utils/apiClient";
 import { appendTurn, conversationPath, type OverviewContext, type Turn } from "@/app/services/conversationService";
@@ -76,6 +79,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
   const [portfolioLoaded, setPortfolioLoaded] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversation, setConversation] = useState("");
+  const [lastNews, setLastNews] = useState<NewsRequest>();
   const [context, setContext] = useState<OverviewContext>();
   const [rules, setRules] = useState<Rule[]>([]);
   useEffect(() => {
@@ -185,6 +189,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     const replyId = crypto.randomUUID();
     const failed = !!turn.failed || !!turn.followUp || turn.intent === "UNKNOWN" ||
       /찾지 못했|이해하지 못했|조회할 수 없|지원하지 않|읽지 못했|다시 시도해/.test(turn.answer);
+    setLastNews(newsFromTurn(turn));
     setContext(turn.context);
     record({ ...turn, replyId, failed });
     push({ id: nextId(), role: "assistant", kind: "text", text: turn.answer,
@@ -218,7 +223,9 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
       reviewTopic(turn.question, prev) ?? (asksReceivedDividends(turn.question) ? "dividend" : undefined), undefined));
     setGroup(0);
     setScope(last?.scope || "");
-    setContext(last?.portfolioId === undefined || portfolios.some(p => p.portfolioId === last.portfolioId) ? last?.context : undefined);
+    const available = !last?.portfolioId || portfolios.some(p => p.portfolioId === last.portfolioId);
+    setContext(available ? last?.context : undefined);
+    setLastNews(available ? newsFromTurn(last) : undefined);
     setFollowUp(last?.followUp ?? null);
     setActive("");
     setPanels([]);
@@ -231,10 +238,11 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         replyId: turn.replyId, vote: turn.vote, sources: turn.sources, analysis: turn.analysis },
     ]));
   }, [selection, portfolioLoaded, portfolios]);
-  const send = async (overrideText?: string) => {
+  const send = async (overrideText?: string, requestedNews?: NewsRequest) => {
     if (pending) return;
     const text = (overrideText ?? input).trim();
     if (!text) return;
+    const detail = requestedNews ?? detailRequest(text, lastNews, holdings);
     const route = routeInput({ text, hasFollowUp: !!followUp });
     const rule = route === "trade" ? undefined : approvedIntent(text, rules);
     const plan: OverviewContext | undefined = rule === "PORTFOLIO_OVERVIEW"
@@ -260,7 +268,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           : /투자.*성향|성향.*점검/.test(text)
             ? "투자 성향 점검"
             : "";
-    if (!plan && !rule && !reviewRequest && analysis && (stockAnalysis === "매수 미리보기" || !/매수|매도|샀어|팔았/.test(text))) {
+    if (!detail && !plan && !rule && !reviewRequest && analysis && (stockAnalysis === "매수 미리보기" || !/매수|매도|샀어|팔았/.test(text))) {
       push({ id: nextId(), role: "user", text });
       reply({ question: text, answer: analysis + " 탭을 열었어요.", analysis, intent: "PANEL" });
       openPanel(analysis);
@@ -270,13 +278,13 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     }
 
     // 되묻기에 답하는 중이면 짧은 답도 질문 경로로 간다(routeInput 참고).
-    const isQuestion = !!plan || !!reviewRequest || route !== "trade";
+    const isQuestion = !!detail || !!plan || !!reviewRequest || route !== "trade";
     const holdingsNews = rule ? rule === "HOLDINGS_NEWS" : isQuestion && isHoldingsNewsQuestion(text);
     const briefing = rule === "MARKET_BRIEFING" || isMarketBriefingQuestion(text);
     const portfolioQuery = /포트폴리오|보유|내\s*계좌|(?:가진|들고\s*있는)\s*(주식|종목)/.test(text);
     const carriedFollowUp = isQuestion && !rule && !holdingsNews && !briefing && !portfolioQuery ? followUp : null;
 
-    if ((!isQuestion || plan || holdingsNews || reviewRequest) && !portfolioId) {
+    if ((!isQuestion || detail?.holdings || plan || holdingsNews || reviewRequest) && !portfolioId) {
       push({
         id: nextId(),
         role: "assistant",
@@ -298,6 +306,14 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setPending(true);
 
     try {
+      if (detail) {
+        const { data: { data } } = await askMarketQuestion(detail.query, null,
+          detail.holdings ? portfolioId : undefined, undefined, detail);
+        reply({ question: text, answer: data.answer, intent: data.questionType, sources: data.sources,
+          followUp: data.followUp, news: detail, context: detail.ticker
+            ? { days: 1, focus: detail.ticker, purpose: "stock" } : context });
+        return;
+      }
       if (plan) {
         const result = await overview(portfolioId, plan, text);
         setScope("");
@@ -328,11 +344,15 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           return;
         }
         setFollowUp(nextFollowUp ?? null);
-        reply({ question: text, answer, sources, followUp: nextFollowUp, intent: questionType,
+        const multi = holdingsNews || questionType === "HOLDINGS_NEWS";
+        const news = multi || questionType === "STOCK_NEWS" || questionType === "DAY_NEWS"
+          ? { query: question, holdings: multi, detailed: asksForDetail(text) } : undefined;
+        reply({ question: text, answer, sources, followUp: nextFollowUp, intent: questionType, news,
           context: holdingsNews || questionType === "HOLDINGS_NEWS" ? { days: 1, purpose: "overview" } : undefined });
         return;
       }
 
+      setLastNews(undefined);
       setContext(undefined);
       const res = await captureTradeText(portfolioId, text);
       const draft = res.data.data;
@@ -418,6 +438,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           setActive("");
           setShowResults(false);
           setFollowUp(null);
+          setLastNews(undefined);
           setContext(undefined);
           setTopic(undefined);
           setMessages([]);
@@ -438,6 +459,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         disabled={pending}
         value={scope}
         onChange={(e) => {
+          setLastNews(undefined);
           setContext(undefined);
           setTopic(undefined);
           setScope(e.target.value);
@@ -586,6 +608,10 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
                     )}
                     {m.kind === "text" && m.sources && m.sources.length > 0 && (
                       <SourceList sources={m.sources} />
+                    )}
+                    {m.kind === "text" && m === messages[messages.length - 1] && lastNews && !lastNews.detailed && (
+                      <NewsDetailButton news={lastNews} holdings={holdings} disabled={pending}
+                        onAsk={(label, request) => send(label, request)} />
                     )}
                     {m.kind === "text" && m.clarify && m === messages[messages.length - 1] && (
                       <div className="flex flex-wrap gap-2">

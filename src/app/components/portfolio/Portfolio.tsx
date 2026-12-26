@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Briefcase, Plus, FolderOpen, Settings } from "lucide-react";
+import { Briefcase, FolderOpen, Settings } from "lucide-react";
 import type { PortfolioResponse, StockPrice, PortfolioItemResponse, TransactionResponse } from "@/app/types";
 import {
   getPortfolioDashboard,
@@ -14,7 +14,7 @@ import { ManagePortfolioDialog } from "@/app/components/portfolio/ManagePortfoli
 import { PositionList } from "@/app/components/portfolio/PositionList";
 import { TradeHistoryList } from "@/app/components/portfolio/TradeHistoryList";
 import { HoldingsDesk } from "./HoldingsDesk";
-import { CurrencyToggleButton } from "@/app/components/ui/CurrencyToggleButton";
+import { PortfolioActions } from "./PortfolioActions";
 import { MarketBriefingModal } from "@/app/components/market/MarketBriefingModal";
 
 interface PortfolioProps {
@@ -142,7 +142,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
   const handleAddClick = useCallback(() => {
     if (tradeDialogStocks.length === 0) {
       getStocksWithPrice()
-        .then((res) => setTradeDialogStocks(res.data.data))
+        .then((res) => setTradeDialogStocks(res.data.data ?? []))
         .catch(() => {});
     }
     if (!currentPortfolioId) {
@@ -182,23 +182,10 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
       {/* 시황 브리핑 모달 — 탭 진입 시 자동, summaryDt당 1회. 데이터 없음/실패 시 안 뜸 */}
       <MarketBriefingModal />
 
-      {/* 헤더 */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Briefcase className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">내 포트폴리오</h2>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <CurrencyToggleButton />
-          <button
-            onClick={handleAddClick}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-primary hover:bg-primary-strong text-primary-foreground rounded-lg text-sm font-medium transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            매수/매도
-          </button>
-        </div>
-      </div>
+      <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+        <Briefcase className="w-5 h-5 text-primary" />
+        내 포트폴리오
+      </h2>
 
       {/* 포트폴리오 탭 */}
       <div className="flex items-center gap-2 flex-wrap">
@@ -251,6 +238,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         onEditComplete={handleTradeComplete}
       />
 
+      {(loading || !currentPortfolioId || !positions.length) && <PortfolioActions onAddClick={handleAddClick} />}
       {loading || !positions.length ? (
         <PositionList
           positions={positions}
@@ -264,6 +252,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         (currentPortfolioId && positions.length ? (
           <HoldingsDesk
             key={currentPortfolioId}
+            onAddClick={handleAddClick}
             portfolioId={currentPortfolioId}
             positions={positions}
             transactions={transactions}

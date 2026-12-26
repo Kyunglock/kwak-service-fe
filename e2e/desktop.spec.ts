@@ -43,6 +43,7 @@ async function mockDashboard(page: import('@playwright/test').Page, account: { l
       positions[0].buyAmount += 160;
       data = { savedCount: 1, failedCount: 0, results: [{ saved: true, stockCd: "AAPL" }] };
     }
+    if (path.endsWith('/stocks/price/with-company')) data = positions;
     if (path.endsWith('/users/me')) data = { nickname: '테스트' };
     if (path.endsWith('/portfolios')) data = portfolios;
     if (path.endsWith('/dashboard') || path.endsWith('/detail'))
@@ -764,3 +765,26 @@ test('보유 종목 요약에서 한 종목을 골라 상세 조회하고 개별
   await page.getByRole('button', { name: '새 대화' }).click();
   await expect(page.getByRole('button', { name: '자세하게 질문하기' })).toHaveCount(0);
 });
+
+for (const width of [320, 390, 1440]) {
+  test(`포트폴리오 도구 한 줄 정렬과 매매 입력 (${width}px)`, async ({ page }) => {
+    await mockDashboard(page);
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto('/?tab=portfolio');
+    const bar = page.getByRole('group', { name: '포트폴리오 도구' });
+    const button = (name: string) => bar.getByRole('button', { name });
+    await expect(button('배치 편집')).toBeEnabled();
+    const [box, currency, trade, edit] = await Promise.all(
+      [bar, button('통화 전환'), button('매수/매도'), button('배치 편집')].map(async item => (await item.boundingBox())!));
+    expect(Math.abs(currency.x - box.x)).toBeLessThan(2);
+    expect(currency.x + currency.width).toBeLessThan(trade.x);
+    expect(trade.x + trade.width).toBeLessThan(edit.x);
+    expect(Math.abs(edit.x + edit.width - box.x - box.width)).toBeLessThan(2);
+    expect(edit.x + edit.width).toBeLessThanOrEqual(width);
+    for (const b of [currency, trade, edit])
+      expect(Math.abs(b.y + b.height / 2 - box.y - box.height / 2)).toBeLessThan(2);
+    await button('통화 전환').click();
+    await button('매수/매도').click();
+    await expect(page.getByRole('dialog', { name: '거래하기' })).toBeVisible();
+  });
+}

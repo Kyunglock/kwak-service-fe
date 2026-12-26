@@ -299,7 +299,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
 
     try {
       if (plan) {
-        const result = await overview(portfolioId, plan);
+        const result = await overview(portfolioId, plan, text);
         setScope("");
         reply({ question: text, scope: "", intent: "PORTFOLIO_OVERVIEW", ...result });
         return;

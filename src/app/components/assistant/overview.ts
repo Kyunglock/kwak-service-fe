@@ -39,12 +39,12 @@ export function overviewIntent(text: string, previous?: OverviewContext): Overvi
   if (!previous && !whole) return;
   const follow = (whole ? rest : q).replace(/^(그럼|그중에서|그중에|그중|거기서|이중에|그가운데|그건|그게|얘는|걔는)*/, "");
   const days = period(text, previous?.days);
+  if (previous && /^(?:(?:최근)?(?:오늘|하루|일주일|한달|\d+(?:일|주|개월))간?(?:은|는)?)?(?:왜|이유|원인|무슨일|관련뉴스|그종목뉴스|(?:하락|상승|급락|급등|오른|내린|떨어진|빠진|올라간)(?:한)?(?:이유|원인))/.test(follow))
+    return { ...previous, days, purpose: "why" };
   if (/^(?:최근|한달|일주일|\d+(?:일|주|개월)|동안|간|가장|제일|많이|수익률이)*(?:안좋|나쁜|낮|못한|부진|별로|빠진|떨어진|하락한|손해|최악|꼴찌|최저)/.test(follow))
     return { days, purpose: "worst" };
   if (/^(?:최근|한달|일주일|\d+(?:일|주|개월)|동안|간|가장|제일|많이|수익률이)*(?:좋|잘한|잘나가|높|오른|상승한|최고|1등)/.test(follow))
     return { days, purpose: "best" };
-  if (previous && /^(왜|이유|원인|무슨일|관련뉴스|그종목뉴스)/.test(follow))
-    return { ...previous, days, purpose: "why" };
   if (previous && /^(최근)?(한달|일주일|하루|오늘|\d+(일|주|개월))(간|동안|기준)?(은|는|으로|으로는|도|어때|보여줘)*$/.test(follow))
     return { days, purpose: previous.purpose === "why" ? "overview" : previous.purpose };
 }
@@ -67,20 +67,28 @@ export function movements(positions: Holding[], prices: Point[], today: string, 
   }).sort((a, b) => b.pct - a.pct);
 }
 
+// 방향은 이번 질문에서만 읽는다. 저장된 문맥의 종목·기간으로 가격을 다시 확인한다.
+export function priceCorrection(question: string, pct: number) {
+  const q = compact(question);
+  if (/안올|안오르|안떨|안내려|안빠|못올|않|덜|못했/.test(q)) return;
+  const down = /하락|급락|폭락|떨어|내렸|내려|내린|빠졌|빠진|빠져|빠지|밀렸|약세/.test(q);
+  const up = /상승|급등|폭등|올랐|올라|오른|오르|뛰었|강세/.test(q);
+  if (up === down || (down && pct < 0) || (up && pct > 0)) return;
+  if (pct === 0) return "두 종가가 같아 보합이었어요.";
+  const size = Math.abs(pct) < 0.005 ? "0.01% 미만" : Math.abs(pct).toFixed(2) + "%";
+  return pct > 0 ? "하락하지 않았어요. 이 기간에는 " + size + " 상승했어요."
+    : "상승하지 않았어요. 이 기간에는 " + size + " 하락했어요.";
+}
+
 type Result = Pick<Turn, "answer" | "sources" | "context" | "failed">;
-export async function overview(id: number, context: OverviewContext): Promise<Result> {
+export async function overview(id: number, context: OverviewContext, question = ""): Promise<Result> {
   const { days, purpose, focus } = context;
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
   const holdings: Holding[] = (await getPortfolioDetail(id)).data.data.positions;
   const positions = holdings.filter(p => p.holdQty > 0);
   if (!positions.length) return { answer: "선택한 포트폴리오에 보유 중인 종목이 없어요.", failed: true };
-  if (purpose === "why") {
-    if (!focus || !positions.some(p => p.stockCd === focus))
-      return { answer: "어떤 종목의 이유가 궁금하세요? ‘그중 제일 많이 떨어진 종목은?’처럼 먼저 골라 주세요.", context, failed: true };
-    const news = (await askMarketQuestion(focus + " 최근 " + days + "일 뉴스와 주요 이슈 알려줘")).data.data;
-    return { answer: focus + " · 최근 " + days + "일 관련 소식\n등락의 직접 원인으로 확인된 내용은 아닙니다.\n\n" + news.answer,
-      sources: news.sources, context, failed: !!news.followUp || news.questionType === "UNKNOWN" };
-  }
+  if (purpose === "why" && (!focus || !positions.some(p => p.stockCd === focus)))
+    return { answer: "어떤 종목이 궁금하세요? ‘그중 제일 안 좋은 건?’처럼 먼저 골라 주세요.", context, failed: true };
   const points: Point[] = [];
   for (let i = 0; i < positions.length; i += 50) {
     const codes = positions.slice(i, i + 50).map(p => p.stockCd).join(",");
@@ -90,6 +98,25 @@ export async function overview(id: number, context: OverviewContext): Promise<Re
   const rows = movements(positions, points, today, days);
   if (!rows.length) return { answer: "비교할 기간의 종가가 부족해요. 다른 기간으로 확인해 주세요.", context, failed: true };
   const label = days === 1 ? "최근 두 거래일" : "최근 " + days + "일";
+  if (purpose === "why") {
+    const target = rows.find(r => r.stockCd === focus);
+    if (!target) return { answer: focus + "의 비교 종가가 부족해 등락을 확인할 수 없어요.", context, failed: true };
+    const correction = priceCorrection(question, target.pct);
+    const range = target.from + " → " + target.to;
+    if (correction) {
+      const peer = rows.find(r => r.stockCd !== focus && r.from === target.from && r.to === target.to && r.pct !== target.pct);
+      const comparison = peer ? "\n같은 기간 " + peer.stockCd + "의 등락률은 " + percent(peer.pct) + "입니다." : "";
+      return { answer: focus + " · " + label + " (" + range + ")\n" + correction + comparison, context };
+    }
+    const summary = focus + " · " + label + " 관련 소식\n종가 기준 " + percent(target.pct) + " (" + range + ")";
+    try {
+      const news = (await askMarketQuestion(focus + " 최근 " + days + "일 뉴스와 주요 이슈 알려줘")).data.data;
+      return { answer: summary + "\n등락의 직접 원인으로 확인된 내용은 아닙니다.\n\n" + news.answer,
+        sources: news.sources, context, failed: !!news.followUp || news.questionType === "UNKNOWN" };
+    } catch {
+      return { answer: summary + "\n관련 뉴스를 불러오지 못했어요.", context, failed: true };
+    }
+  }
   const lines = [label + " · 보유 종목 " + rows.length + "개 분석"];
   const chosen = purpose === "worst" ? rows[rows.length - 1] : rows[0];
   if (purpose === "overview") {

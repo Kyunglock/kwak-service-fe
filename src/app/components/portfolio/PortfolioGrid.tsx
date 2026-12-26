@@ -1,7 +1,8 @@
 import { getPortfolioLayout, savePortfolioLayout, type PortfolioLayout } from '@/app/services/portfolioService';
 import { Children, useEffect, useRef, useState, type ReactNode } from 'react';
 import GridLayout, { type Layout } from 'react-grid-layout';
-import { Check, GripHorizontal, PanelsTopLeft, Plus, RotateCcw } from 'lucide-react';
+import { PortfolioActions } from "./PortfolioActions";
+import { Check, GripHorizontal, Plus, RotateCcw } from 'lucide-react';
 import 'react-grid-layout/css/styles.css';
 import './portfolioGrid.css';
 
@@ -67,9 +68,10 @@ function legacy(id: number, cols: number) {
   return null;
 }
 
-type GridProps = { children: ReactNode; width: number; cols: number; portfolioId: number };
+type PortfolioGridProps = { children: ReactNode; portfolioId: number; onAddClick: () => void };
+type GridProps = PortfolioGridProps & { width: number; cols: number };
 
-function Cards({ children, width, cols, portfolioId }: GridProps) {
+function Cards({ children, width, cols, portfolioId, onAddClick }: GridProps) {
   const [layout, setLayout] = useState<CardLayout[]>(() => defaults(cols));
   const [draft, setDraft] = useState<CardLayout[] | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'loadError' | 'saveError'>('loading');
@@ -115,14 +117,16 @@ function Cards({ children, width, cols, portfolioId }: GridProps) {
   }
 
   return <div className="holdings" data-editing={editing}>
-    <div className="portfolio-tools">
-      {editing ? <>
+    <div className="mb-2.5">
+      <PortfolioActions onAddClick={onAddClick} editDisabled={status !== "ready"}
+        onEdit={editing ? undefined : () => setDraft(layout)} />
+    </div>
+    {editing && <div className="portfolio-tools">
         <span>상단을 끌어 이동 · 오른쪽 아래로 크기 조절</span>
         <button disabled={saving} onClick={() => setDraft(defaults(cols))}><RotateCcw size={14} />기본 배치</button>
         <button disabled={saving} onClick={() => { setDraft(null); setStatus("ready"); }}>취소</button>
         <button className="apply-layout" disabled={saving} onClick={save}>{saving ? "저장 중…" : "배치 저장"}</button>
-      </> : <button disabled={status !== "ready"} onClick={() => setDraft(layout)}><PanelsTopLeft size={15} />배치 편집</button>}
-    </div>
+    </div>}
     {draft && <div className="portfolio-tools card-picker" role="group" aria-label="카드 표시 설정">
       <strong>표시할 카드</strong>
       {ids.map((id, index) => (
@@ -152,7 +156,7 @@ function Cards({ children, width, cols, portfolioId }: GridProps) {
   </div>;
 }
 
-export function PortfolioGrid({ children, portfolioId }: { children: ReactNode; portfolioId: number }) {
+export function PortfolioGrid({ children, portfolioId, onAddClick }: PortfolioGridProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const cols = width >= 1000 ? 12 : width >= 610 ? 6 : 2;
@@ -165,5 +169,5 @@ export function PortfolioGrid({ children, portfolioId }: { children: ReactNode; 
     return () => observer.disconnect();
   }, []);
   const key = portfolioId + ':' + cols;
-  return <div ref={ref}>{width > 0 && <Cards width={width} key={key} cols={cols} portfolioId={portfolioId}>{children}</Cards>}</div>;
+  return <div ref={ref}>{width > 0 && <Cards onAddClick={onAddClick} width={width} key={key} cols={cols} portfolioId={portfolioId}>{children}</Cards>}</div>;
 }

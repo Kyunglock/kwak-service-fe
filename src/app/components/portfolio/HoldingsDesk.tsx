@@ -9,6 +9,7 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContai
 
 type Point = { date: string; close: number; stockCd: string };
 type Props = {
+  onAddClick: () => void;
   portfolioId: number;
   positions: PortfolioItemResponse[];
   transactions: TransactionResponse[];
@@ -36,7 +37,7 @@ function Spark({ values }: { values: number[] }) {
     </svg>
   );
 }
-export function HoldingsDesk({ portfolioId, positions, transactions, stockPrices, children }: Props) {
+export function HoldingsDesk({ onAddClick, portfolioId, positions, transactions, stockPrices, children }: Props) {
   const loadDividends = useMemo(() => dividendLoader(portfolioId), [portfolioId]);
   const { convert, currency } = useCurrency();
   const fmt = (v: number) =>
@@ -198,7 +199,7 @@ export function HoldingsDesk({ portfolioId, positions, transactions, stockPrices
     </div>
   );
   return (
-    <PortfolioGrid portfolioId={portfolioId}>
+    <PortfolioGrid portfolioId={portfolioId} onAddClick={onAddClick}>
       <div className="desk-panel totals">
         {[
           ['총 평가금액', fmt(total)],

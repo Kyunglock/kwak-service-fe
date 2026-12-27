@@ -237,6 +237,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
               {rows.map((p) => (
                 <tr
                   key={p.stockCd}
+                  data-stock={p.stockCd}
                   className={selected === p.stockCd ? 'bg-accent' : ''}
                   onClick={() => select(p.stockCd)}
                 >

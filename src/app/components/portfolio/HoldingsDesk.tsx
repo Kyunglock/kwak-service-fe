@@ -5,6 +5,7 @@ import { DividendCard } from './DividendCard';
 import type { PortfolioItemResponse, TransactionResponse, StockPrice } from '@/app/types';
 import type { Point, PriceHistory } from './portfolioPriceHistory';
 import { useCurrency } from '@/app/contexts/CurrencyContext';
+import { PortfolioBriefing } from './PortfolioBriefing';
 import { PortfolioGrid } from './PortfolioGrid';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from 'recharts';
 
@@ -114,7 +115,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
         (quantities.get(t.stockCd) || 0) + (t.transType === 'BUY' ? t.qty : -t.qty),
       );
     }
-    if (date < start || !cursor) continue;
+    if (!cursor) continue;
     let value = 0,
       complete = true;
     for (const [code, qty] of quantities) {
@@ -171,7 +172,9 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
     </div>
   );
   return (
-    <PortfolioGrid portfolioId={portfolioId} onAddClick={onAddClick}>
+    <PortfolioGrid renderBriefing={cards => <PortfolioBriefing key={portfolioId} portfolioId={portfolioId}
+      pricesReady={!!history && !history.failed} cards={cards} trend={trend} rows={rows} trades={trades} byCode={byCode}
+      loadDividends={loadDividends} status={status} fmt={fmt} />} portfolioId={portfolioId} onAddClick={onAddClick}>
       <div className="desk-panel totals">
         {[
           ['총 평가금액', fmt(total)],
@@ -199,7 +202,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
           </h3>
           {period(months, setMonths)}
         </div>
-        <div className="min-h-0 flex-1">{chart(trend)}</div>
+        <div className="min-h-0 flex-1">{chart(trend.filter(point => point.date >= start))}</div>
       </section>
       <AllocationDonut holdings={holdings} format={fmt} />
       <section className="desk-panel">

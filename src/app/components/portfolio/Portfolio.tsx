@@ -1,3 +1,4 @@
+import { BriefingHistory } from './BriefingHistory';
 import { TradeAssistantDialog } from "./TradeAssistantDialog";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Briefcase, FolderOpen, Settings } from "lucide-react";
@@ -231,6 +232,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
             <span>{p.portfolioNm}</span>
           </button>
         ))}
+        {!!currentPortfolioId && <BriefingHistory key={currentPortfolioId} portfolioId={currentPortfolioId} />}
         <button
           disabled={pendingId !== null}
           onClick={() => setIsManagePortfolioOpen(true)}

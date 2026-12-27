@@ -68,10 +68,10 @@ function legacy(id: number, cols: number) {
   return null;
 }
 
-type PortfolioGridProps = { children: ReactNode; portfolioId: number; onAddClick: () => void };
+type PortfolioGridProps = { children: ReactNode; renderBriefing: (cards: {id:string; label:string}[]) => ReactNode; portfolioId: number; onAddClick: () => void };
 type GridProps = PortfolioGridProps & { width: number; cols: number };
 
-function Cards({ children, width, cols, portfolioId, onAddClick }: GridProps) {
+function Cards({ children, width, cols, portfolioId, onAddClick, renderBriefing }: GridProps) {
   const [layout, setLayout] = useState<CardLayout[]>(() => defaults(cols));
   const [draft, setDraft] = useState<CardLayout[] | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'loadError' | 'saveError'>('loading');
@@ -129,7 +129,11 @@ function Cards({ children, width, cols, portfolioId, onAddClick }: GridProps) {
 
   return <div className="holdings" data-editing={editing}>
     <div className="mb-2.5">
-      <PortfolioActions onAddClick={onAddClick} editDisabled={status !== "ready"}
+      <PortfolioActions
+        briefing={!editing && status === 'ready' && renderBriefing(visible
+          .sort((a,b) => a.y - b.y || a.x - b.x)
+          .map(card => ({id: card.i, label: labels[ids.indexOf(card.i)]})))}
+        onAddClick={onAddClick} editDisabled={status !== "ready"}
         onEdit={editing ? undefined : () => setDraft(layout)} />
     </div>
     {editing && <div className="portfolio-tools">
@@ -167,7 +171,7 @@ function Cards({ children, width, cols, portfolioId, onAddClick }: GridProps) {
   </div>;
 }
 
-export function PortfolioGrid({ children, portfolioId, onAddClick }: PortfolioGridProps) {
+export function PortfolioGrid({ children, portfolioId, onAddClick, renderBriefing }: PortfolioGridProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const cols = width >= 1000 ? 12 : width >= 610 ? 6 : 2;
@@ -181,5 +185,5 @@ export function PortfolioGrid({ children, portfolioId, onAddClick }: PortfolioGr
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, []);
-  return <div ref={ref}>{width > 0 && <Cards onAddClick={onAddClick} width={width} key={cols} cols={cols} portfolioId={portfolioId}>{children}</Cards>}</div>;
+  return <div ref={ref}>{width > 0 && <Cards renderBriefing={renderBriefing} onAddClick={onAddClick} width={width} key={cols} cols={cols} portfolioId={portfolioId}>{children}</Cards>}</div>;
 }

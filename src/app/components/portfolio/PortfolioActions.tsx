@@ -3,15 +3,17 @@ import { CurrencyToggleButton } from "@/app/components/ui/CurrencyToggleButton";
 
 type Props = {
   onAddClick: () => void;
+  briefing?: React.ReactNode;
   onEdit?: () => void;
   editDisabled?: boolean;
 };
 
-export function PortfolioActions({ onAddClick, onEdit, editDisabled }: Props) {
+export function PortfolioActions({ onAddClick, onEdit, briefing, editDisabled }: Props) {
   return (
-    <div role="group" aria-label="포트폴리오 도구" className="flex items-center justify-between gap-1 whitespace-nowrap">
+    <div role="group" aria-label="포트폴리오 도구" className="flex flex-wrap items-center justify-between gap-1 whitespace-nowrap">
       <CurrencyToggleButton />
-      <div className="flex items-center gap-1.5 sm:gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        {briefing}
         <button onClick={onAddClick}
           className="flex h-9 items-center gap-1 rounded-lg bg-primary px-2 text-xs font-medium text-primary-foreground hover:bg-primary-strong sm:px-3 sm:text-sm">
           <Plus size={16} className="max-[359px]:hidden" />매수/매도

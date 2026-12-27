@@ -32,6 +32,10 @@ async function mockDashboard(page: import('@playwright/test').Page, account: { l
     if (!['xhr', 'fetch', 'eventsource'].includes(req.resourceType())) return route.continue();
     const path = new URL(req.url()).pathname;
     let data: unknown = null;
+    if (path.endsWith('/portfolios/1/briefing-news')) data = [
+      { ticker: 'AMD', title: 'AMD 관련 기사', date: '2026-12-24' },
+      { ticker: 'JNJ', title: 'JNJ 관련 기사', date: '2026-12-24' },
+    ];
     if (path.endsWith('/portfolios/1/layout')) {
       if (req.method() === 'PUT') account.layout = req.postDataJSON();
       data = account.layout ?? null;
@@ -942,6 +946,7 @@ for (const width of [1366, 390]) {
     await page.goto('/?tab=portfolio');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await button('브리핑').click();
+    await button('기간 설정').click();
     await button('30일').click();
     for (const id of ['summary','trend','allocation','stocks','history']) {
       const spot = page.locator('.brief-spot');
@@ -954,6 +959,12 @@ for (const width of [1366, 390]) {
       expect(ring.y).toBeGreaterThan(0);
       expect(panel.y + panel.height).toBeLessThanOrEqual(page.viewportSize()!.height);
       expect(panel.x >= ring.x + ring.width || panel.x + panel.width <= ring.x || panel.y >= ring.y + ring.height).toBe(true);
+      const insight = page.locator('.brief-insight');
+      const expected = { summary: '현재 총 평가금액', trend: '평가액 변화', allocation: '기술주 42.9%', stocks: '등락 폭', history: '매수 0건' };
+      await expect(insight).toContainText(expected[id as keyof typeof expected]);
+      if (id === 'allocation' || id === 'stocks') {
+        await expect(page.locator('.brief-panel summary')).toContainText('1건');
+      }
       if (id === 'trend') {
         await expect(page.locator('.trend-card')).toContainText('최근 30일');
         await expect(page.locator('.brief-spot')).toBeVisible();
@@ -986,4 +997,43 @@ test('브리핑은 저장된 배치 순서와 숨김 설정을 따른다', async
   await page.keyboard.press('Escape');
   await expect(spot).toHaveCount(0);
   await expect(page.getByRole('button', { name: '브리핑', exact: true })).toBeInViewport();
+});
+
+test('어제 기본값과 직접 선택한 기간이 뉴스와 저장 내역에 적용된다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-31T15:30:00Z'));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockDashboard(page);
+  const saved: string[] = [];
+  const news: string[] = [];
+  page.on('request', req => {
+    const url = new URL(req.url());
+    if (url.pathname.endsWith('/briefings') && req.method() === 'POST') {
+      const {start, end} = req.postDataJSON();
+      saved.push(start + '/' + end);
+    }
+    if (url.pathname.endsWith('/briefing-news') && req.method() === 'GET')
+      news.push(url.searchParams.get('start') + '/' + url.searchParams.get('end'));
+  });
+  await page.goto('/?tab=portfolio');
+  const button = (name: string) => page.getByRole('button', {name, exact: true});
+  await button('브리핑').click();
+  await expect(button('기간 설정')).toContainText('어제');
+  await expect.poll(() => saved[saved.length - 1]).toBe('2026-12-31/2026-12-31');
+  await button('기간 설정').click();
+  await page.getByLabel('종료일', { exact: true }).fill('2026-12-25');
+  await expect(button('적용')).toBeDisabled();
+  await page.getByLabel('시작일', { exact: true }).fill('2026-12-20');
+  await expect(page.getByText('시작일과 종료일 포함 6일')).toBeVisible();
+  await button('적용').click();
+  await expect.poll(() => saved[saved.length - 1]).toBe('2026-12-20/2026-12-25');
+  await expect(button('기간 설정')).toContainText('12-20 ~ 12-25');
+  await button('기간 설정').click();
+  await page.keyboard.press('Escape');
+  await expect(button('기간 설정')).toContainText('12-20 ~ 12-25');
+  await button('다음').click();
+  await expect(page.locator('.trend-card')).toContainText('12-20 ~ 12-25');
+  expect([...new Set(news)]).toEqual(['2026-12-31/2026-12-31','2026-12-20/2026-12-25']);
+  await button('브리핑 닫기').click();
+  await button('브리핑').click();
+  await expect(button('기간 설정')).toContainText('어제');
 });

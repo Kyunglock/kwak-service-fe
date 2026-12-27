@@ -1,4 +1,6 @@
+import { comparisonPoints, todayKst, type BriefRange } from './briefingDates';
 import { AllocationDonut } from './AllocationDonut';
+import { breakdown, type Mode } from './allocationBreakdown';
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { dividendLoader } from '@/app/services/dividendService';
 import { DividendCard } from './DividendCard';
@@ -49,7 +51,8 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
     select(code);
     setDetail(true);
   }
-  const [briefRange, setBriefRange] = useState<{start:string; end:string; days:number} | null>(null);
+  const [allocationMode, setAllocationMode] = useState<Mode>('섹터');
+  const [briefRange, setBriefRange] = useState<BriefRange | null>(null);
   const [months, setMonths] = useState(3);
   const [detailMonths, setDetailMonths] = useState(1);
   const [sort, setSort] = useState<{ key: 'value' | 'pct' | 'weight'; dir: number }>({
@@ -174,7 +177,8 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
   );
   return (
     <PortfolioGrid renderBriefing={cards => <PortfolioBriefing key={portfolioId} portfolioId={portfolioId}
-      setRange={setBriefRange} pricesReady={!!history && !history.failed} cards={cards} trend={trend} rows={rows} trades={trades} byCode={byCode}
+      allocationMode={allocationMode} allocation={breakdown(holdings, allocationMode)}
+      total={total} cost={cost} setRange={setBriefRange} pricesReady={!!history && !history.failed} cards={cards} trend={trend} rows={rows} trades={trades} byCode={byCode}
       loadDividends={loadDividends} status={status} fmt={fmt} />} portfolioId={portfolioId} onAddClick={onAddClick}>
       <div className="desk-panel totals">
         {[
@@ -201,11 +205,11 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
           <h3>
             자산 추이 <small>종가 기준</small>
           </h3>
-          {briefRange ? <small>최근 {briefRange.days}일</small> : period(months, setMonths)}
+          {briefRange ? <small>{briefRange.days === 1 ? '직전 거래일 대비' : briefRange.end === todayKst() ? '최근 ' + briefRange.days + '일' : briefRange.start.slice(5) + ' ~ ' + briefRange.end.slice(5)}</small> : period(months, setMonths)}
         </div>
-        <div className="min-h-0 flex-1">{chart(trend.filter(point => briefRange ? point.date >= briefRange.start && point.date <= briefRange.end : point.date >= start))}</div>
+        <div className="min-h-0 flex-1">{chart(briefRange ? comparisonPoints(trend, briefRange) : trend.filter(point => point.date >= start))}</div>
       </section>
-      <AllocationDonut holdings={holdings} format={fmt} />
+      <AllocationDonut mode={allocationMode} setMode={setAllocationMode} briefing={!!briefRange} holdings={holdings} format={fmt} />
       <section className="desk-panel">
         <h3>
           보유 종목 <small>종목을 선택하면 상세 차트가 열립니다.</small>
@@ -247,8 +251,8 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
                   <td>{p.price == null ? '—' : fmt(convert(p.price, p.currency))}</td>
                   <td>
                     <Spark
-                      values={(byCode.get(p.stockCd) || [])
-                        .filter((x) => x.date >= (briefRange?.start ?? monthly) && (!briefRange || x.date <= briefRange.end))
+                      values={(briefRange ? comparisonPoints(byCode.get(p.stockCd) ?? [], briefRange)
+                        : (byCode.get(p.stockCd) ?? []).filter(x => x.date >= monthly))
                         .map((x) => x.close)}
                     />
                   </td>
@@ -310,8 +314,8 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
           </>
         )}
       </section>
-      <DividendCard key={"dividends-" + portfolioId} positions={positions} load={loadDividends} />
-      <DividendCard key={"monthly-" + portfolioId} positions={positions} load={loadDividends} monthly />
+      <DividendCard range={briefRange} key={"dividends-" + portfolioId} positions={positions} load={loadDividends} />
+      <DividendCard range={briefRange} key={"monthly-" + portfolioId} positions={positions} load={loadDividends} monthly />
     </PortfolioGrid>
   );
 }

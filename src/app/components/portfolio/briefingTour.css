@@ -33,3 +33,25 @@
   .brief-panel { padding: 8px 12px; }
   .brief-panel footer { margin-top: 4px; padding-top: 4px; }
 }
+.brief-insight {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--accent);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.brief-insight strong {
+  display: block;
+  margin: 4px 0;
+  font-size: clamp(21px, 5.8vw, 26px);
+  letter-spacing: -.035em;
+  line-height: 1.25;
+}
+.brief-panel #brief-title { white-space: nowrap; }
+@media (max-width: 410px), (max-height: 700px) {
+  .brief-panel { padding: 10px 12px; }
+  .brief-panel #brief-title { font-size: 14px; gap: 4px; }
+  .brief-panel header button { padding-inline: 5px; }
+  .brief-insight { padding: 8px 10px; }
+  .brief-panel footer { margin-top: 8px; padding-top: 8px; }
+}

@@ -10,9 +10,7 @@ export async function loadPriceHistory(
   signal: AbortSignal,
   previous?: PriceHistory,
 ): Promise<PriceHistory> {
-  const list = positions.length
-    ? Array.from(new Set([...positions, ...transactions].map(x => x.stockCd))).sort()
-    : [];
+  const list = Array.from(new Set([...positions, ...transactions].map(x => x.stockCd))).sort();
   const codes = list.join(',');
   if (previous && !previous.failed && previous.codes === codes) return previous;
 

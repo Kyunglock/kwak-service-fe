@@ -1,5 +1,5 @@
 import type { TransactionResponse } from '@/app/types';
-import { allocationKey, breakdown, type Holding, type Mode } from './allocationBreakdown';
+import { breakdown, type Holding, type Mode } from './allocationBreakdown';
 import type { Point } from './portfolioPriceHistory';
 
 export const thresholds = { stock: 5, trend: 3, weight: 2 };
@@ -9,6 +9,7 @@ const modes: Record<string, Mode> = { allocation: '섹터', stockAllocation: '�
 export function largestWeightChange(
   ids: string[], rows: Holding[], trades: TransactionResponse[], prices: Map<string, Point[]>,
   start: string, end: string, convert: (amount: number, currency: string) => number,
+  minimum = thresholds.weight,
 ) {
   const holdings = new Map(rows.map(row => [row.stockCd, row]));
   function snapshot(date: string) {
@@ -29,7 +30,7 @@ export function largestWeightChange(
   }
   const before = snapshot(start), after = snapshot(end);
   if (!before.length || !after.length) return;
-  let best: { id: string; label: string; from: number; to: number; delta: number; tickers: string[] } | undefined;
+  let best: { id: string; label: string; from: number; to: number; delta: number } | undefined;
   for (const id of ids) {
     const mode = modes[id];
     if (!mode) continue;
@@ -37,9 +38,8 @@ export function largestWeightChange(
     for (const part of breakdown(after, mode)) {
       const from = previous.get(part.key) ?? 0;
       const delta = part.share - from;
-      if (Math.abs(delta) < thresholds.weight || (best && Math.abs(delta) <= Math.abs(best.delta))) continue;
-      best = { id, label: part.label, from, to: part.share, delta,
-        tickers: after.filter(row => allocationKey(row, mode) === part.key).map(row => row.stockCd) };
+      if (Math.abs(delta) < minimum || (best && Math.abs(delta) <= Math.abs(best.delta))) continue;
+      best = { id, label: part.label, from, to: part.share, delta };
     }
   }
   return best;

@@ -1,6 +1,6 @@
 import { BalanceMotion } from './BalanceMotion';
 import { realizedProfit } from './periodProfit';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Newspaper, X } from 'lucide-react';
 import api from '@/app/utils/apiClient';
@@ -12,7 +12,7 @@ import type { Point } from './portfolioPriceHistory';
 import { BriefingBody, SaveBriefing, type Article } from './BriefingHistory';
 import './briefingTour.css';
 import { BriefingPeriod } from './BriefingPeriod';
-import { comparisonPoints, dateRange, shiftDate, todayKst, type BriefRange } from './briefingDates';
+import { comparisonPoints, dateRange, previousSession, shiftDate, todayKst, type BriefRange } from './briefingDates';
 import { useCardSpotlight } from './useCardSpotlight';
 
 type Dividends = Record<string, DividendHistoryRecord[]>;
@@ -22,7 +22,6 @@ type Insight = {
   detail: string;
   direction?: number;
   balance?: { from: number; to: number };
-  tickers?: string[];
 };
 type Props = {
   detailCode: string;
@@ -56,10 +55,13 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const dialog = useRef<HTMLDialogElement>(null);
   const { convert } = useCurrency();
   const [today] = useState(todayKst);
-  const [range, changeRange] = useState(() => {
-    const yesterday = shiftDate(today, -1);
-    return dateRange(yesterday, yesterday);
-  });
+  const session = previousSession(today, rows.length
+    ? rows.map(row => byCode.get(row.stockCd) ?? []) : byCode.values());
+  const presetDate = session ?? shiftDate(today, -1);
+  const [customRange, changeRange] = useState<BriefRange | null>(null);
+  const preset = useMemo(() => dateRange(presetDate, presetDate), [presetDate]);
+  const range = customRange ?? preset;
+  const resolvingSession = !customRange && !pricesReady && !priceFailed;
   const { start, end, days } = range;
   const [news, setNews] = useState<Article[] | null>();
   const [retry, setRetry] = useState(0);
@@ -67,6 +69,15 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const income = visible.some(c => c.id === 'dividends' || c.id === 'monthlyDividends');
 
   const [selectedId, selectCard] = useState('');
+  // Keep the card being compared in this tour even if it falls below the new range's threshold.
+  const [retainedId, retainCard] = useState('');
+  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setDesktop(query.matches);
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
   const panel = useRef<HTMLElement>(null);
   const spotlight = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -86,6 +97,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
     return () => { active = false; };
   }, [income, loadDividends]);
   useEffect(() => {
+    if (resolvingSession) return;
     const controller = new AbortController();
     setNews(undefined);
     api.get<{ data: Article[] }>('/api/v1/portfolios/' + portfolioId + '/briefing-news',
@@ -94,7 +106,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
         if (!controller.signal.aborted) setNews(data.data.sort((a,b) => b.date.localeCompare(a.date)).slice(0,6));
       }).catch(() => { if (!controller.signal.aborted) setNews(null); });
     return () => controller.abort();
-  }, [portfolioId, start, end, retry]);
+  }, [portfolioId, start, end, retry, resolvingSession]);
 
   const inPeriod = (date: string) => date >= start && date <= end;
   const series = comparisonPoints(trend, range);
@@ -124,7 +136,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const available = visible.map(c => c.id);
   const weight = pricesReady && series.length >= 2
     ? largestWeightChange(available, rows, trades, byCode, first.date, last.date, convert) : undefined;
-  const important = new Set<string>(['summary']);
+  const important = new Set<string>(['summary', retainedId]);
   if (activity.length) important.add('history');
   if (monthly.size) important.add(available.includes('dividends') ? 'dividends' : 'monthlyDividends');
   if (weight) important.add(weight.id);
@@ -195,27 +207,27 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
         const item = rows.find(r => r.stockCd === detailCode)!;
         const move = moves.find(r => r.stockCd === detailCode);
         return { title: item.name + ' · ' + item.holdQty + '주', value: fmt(item.value),
-          detail: '비중 ' + item.weight.toFixed(1) + '% · ' + (move ? '종가 변화 ' + pct(move.change) : comparisonStatus),
-          tickers: [detailCode] };
+          detail: '비중 ' + item.weight.toFixed(1) + '% · ' + (move ? '종가 변화 ' + pct(move.change) : comparisonStatus) };
       }
       case 'stockAllocation':
       case 'currencyAllocation':
       case 'allocation': {
-        const change = weight!;
+        const change = weight?.id === id ? weight : pricesReady && series.length >= 2
+          ? largestWeightChange([id], rows, trades, byCode, first.date, last.date, convert, 0) : undefined;
+        if (!change) return { title: '비중 변화', value: '비교 보류', detail: comparisonStatus };
+        if (Math.abs(change.delta) < 0.005) return { title: '비중 변화', value: '변동 없음', detail: period };
         return {
           title: change.label + ' 비중 ' + (change.delta > 0 ? '증가' : '감소'),
           value: (change.delta > 0 ? '+' : '') + change.delta.toFixed(2) + '%p',
           detail: change.from.toFixed(2) + '% → ' + change.to.toFixed(2) + '%',
-          tickers: change.tickers,
         };
       }
       case 'stocks': {
-        const mover = moves[0];
         if (!mover) return { title: '보유 종목 ' + rows.length + '개', value: '종가 비교 보류', detail: comparisonStatus };
         return {
           title: days === 1 ? '직전 거래일 대비 등락 폭 1위' : days + '일간 등락 폭이 가장 큰 종목',
           value: mover.name + ' ' + pct(mover.change),
-          direction: mover.change, tickers: [mover.stockCd],
+          direction: mover.change,
           detail: '현재 ' + mover.holdQty + '주 기준 ' + signed(mover.impact),
         };
       }
@@ -225,22 +237,20 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
         return {
           title: '선택 기간 거래 · ' + days + '일', value: '매수 ' + buys + '건 · 매도 ' + (activity.length - buys) + '건',
           detail: '직전 ' + days + '일 ' + previous + '건 → 이번 ' + activity.length + '건',
-          tickers: activity.map(t => t.stockCd),
         };
       }
       default: {
-        const tickers = [...payouts.keys()];
         const title = '현재 수량 기준 세전 예상 배당금';
-        if (!dividends) return { title, value: dividends === null ? '조회 실패' : '조회 중…', detail: '', tickers };
-        if (!monthly.size) return { title, value: '배당 기록 없음', detail: '선택한 기간의 지급·배당락 기록이 없습니다.', tickers };
+        if (!dividends) return { title, value: dividends === null ? '조회 실패' : '조회 중…', detail: '' };
+        if (!monthly.size) return { title, value: '배당 기록 없음', detail: '선택한 기간의 지급·배당락 기록이 없습니다.' };
         if (id === 'monthlyDividends') {
           const [month, amount] = [...monthly].sort(([a],[b]) => a.localeCompare(b)).sort((a,b) => b[1]-a[1])[0];
           return { title: '예상 배당금이 가장 큰 달', value: Number(month.slice(5)) + '월 ' + fmt(amount),
-            detail: '선택 기간 중 ' + monthly.size + '개월에 배당 기록 · 현재 수량 기준', tickers };
+            detail: '선택 기간 중 ' + monthly.size + '개월에 배당 기록 · 현재 수량 기준' };
         }
         const [code, amount] = [...payouts].sort((a,b) => b[1]-a[1])[0];
         return { title, value: fmt([...monthly.values()].reduce((a,b) => a+b,0)),
-          detail: tickers.length + '개 종목 · 가장 큰 배당은 ' + code + ' ' + fmt(amount), tickers };
+          detail: payouts.size + '개 종목 · 가장 큰 배당은 ' + code + ' ' + fmt(amount) };
       }
     }
   }
@@ -254,7 +264,6 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
     note: [insights[i].detail, showProfit(c.id) && '기간 실현손익 ' + realizedText].filter(Boolean).join(' · '),
   }));
   const focus = insights[step];
-  const related = focus.tickers && news ? news.filter(n => focus.tickers?.includes(n.ticker)) : news;
 
   const lastStep = step === cards.length - 1;
   const section = sections[step];
@@ -275,10 +284,14 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
         <h2 id="brief-title" className="flex items-center gap-2 text-base font-bold">
           <span className="text-xs font-semibold text-primary">{step + 1}/{cards.length}</span>{section.label}
         </h2>
-        <BriefingPeriod range={range} today={today} apply={next => {
-          if (next.start === start && next.end === end) return;
+        <BriefingPeriod range={range} today={today} session={session} apply={next => {
+          if ((next ?? preset).start === start && (next ?? preset).end === end) {
+            changeRange(next);
+            return;
+          }
           setNews(undefined);
-          selectCard('');
+          retainCard(current.id);
+          selectCard(current.id);
           changeRange(next);
         }}/>
         <button aria-label="브리핑 닫기" onClick={close} className="p-1"><X size={18}/></button>
@@ -286,9 +299,10 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
       <nav aria-label="브리핑 카드" className="flex gap-1">{cards.map((card,i) =>
         <button key={card.id} aria-label={card.label} title={card.label} aria-current={i === step ? 'step' : undefined}
           className="flex-1 py-2" onClick={() => selectCard(card.id)}>
+          <span className="brief-step-name">{card.label}</span>
           <span className={'block h-1 rounded-full ' + (i === step ? 'bg-primary' : 'bg-border')}/>
         </button>)}</nav>
-      <div className="min-h-0 overflow-y-auto overscroll-contain" key={current.id}>
+      <div className="brief-content min-h-0 overflow-y-auto overscroll-contain" key={current.id}>
         <div aria-live="polite" className="brief-insight" data-move={focus.balance && focus.direction ? (focus.direction > 0 ? 'up' : 'down') : undefined}>
           <p className="text-sm font-medium text-muted-foreground">{focus.title}</p>
           {focus.balance && <BalanceMotion key={start + end} {...focus.balance} fmt={fmt} />}
@@ -303,11 +317,11 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
             </div>
           )}
         </div>
-        {(!focus.tickers || focus.tickers.length > 0) && <details className="mt-2 text-sm">
+        {current.id === 'stocks' && news?.length !== 0 && <details open={desktop} className="mt-2 text-sm">
           <summary className="cursor-pointer font-semibold text-primary">
-            {focus.tickers ? '관련 종목 뉴스' : '보유 종목 뉴스'} {related ? related.length + '건' : related === null ? '· 조회 실패' : '조회 중…'}
+            보유 종목 뉴스 {news ? news.length + '건' : news === null ? '· 조회 실패' : '조회 중…'}
           </summary>
-          <BriefingBody sections={[]} news={related} retry={() => setRetry(n => n+1)} newsOnly />
+          <BriefingBody sections={[]} news={news} retry={() => setRetry(n => n+1)} newsOnly />
         </details>}
       </div>
       <footer className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">

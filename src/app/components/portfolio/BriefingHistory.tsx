@@ -20,7 +20,7 @@ export function BriefingBody({ sections, news, retry, newsOnly }: {
       {c.note && <p className="text-xs text-muted-foreground">{c.note}</p>}
     </section>)}
     <section className="border-t border-border pt-4">
-      <h3 className="font-bold">보유 종목 관련 뉴스</h3>
+      {!newsOnly && <h3 className="font-bold">보유 종목 관련 뉴스</h3>}
       {news === null ? (retry ? <button onClick={retry}>뉴스 조회 실패 · 다시 시도</button> : '저장 당시 뉴스를 불러오지 못했습니다.') :
         !news ? '뉴스 조회 중…' : !news.length ? '이 기간에 연결된 기사가 없습니다.' :
         news.map((a,i) => <div key={i} className="mt-3">

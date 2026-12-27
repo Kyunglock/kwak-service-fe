@@ -9,6 +9,18 @@ export function shiftDate(date: string, offset: number) {
   return new Date(Date.parse(date) + offset * day).toISOString().slice(0, 10);
 }
 
+// Use actual closing dates so exchange holidays and consecutive closures are skipped.
+export function previousSession(today: string, histories: Iterable<{ date: string; close: number }[]>) {
+  const min = shiftDate(today, -89);
+  let latest = '';
+  for (const points of histories) {
+    for (const { date, close } of points) {
+      if (close > 0 && date >= min && date < today && date > latest) latest = date;
+    }
+  }
+  return latest || null;
+}
+
 export function dateRange(start: string, end: string): BriefRange {
   return { start, end, days: 1 + (Date.parse(end) - Date.parse(start)) / day };
 }

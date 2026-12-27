@@ -23,10 +23,13 @@ export function useCardSpotlight(grid: Element, id: string,
       const w = window.innerWidth, h = window.innerHeight;
       const top = w < 1024 ? 88 : 20;
       const card = target.getBoundingClientRect();
+      // Narrow the desktop panel only when it lets the entire highlighted card stay visible.
+      const sideRoom = Math.max(w - card.right, card.left) - 40;
+      box.style.maxWidth = w >= 1024 && sideRoom >= 470 ? sideRoom + 'px' : '';
       const right = w - card.right >= box.offsetWidth + 36;
       const left = card.left >= box.offsetWidth + 36;
       const side = right || left;
-      box.style.maxHeight = (side ? h - 32 : Math.max(196, h * .43)) + 'px';
+      box.style.maxHeight = (side ? h - 32 : Math.max(196, h * (w >= 1024 ? .51 : .43))) + 'px';
       const available = h - top - (side ? 16 : box.offsetHeight + 32);
       const height = Math.min(card.height, Math.max(48, available));
       const y = top + Math.max(0, (available - height) / 2);

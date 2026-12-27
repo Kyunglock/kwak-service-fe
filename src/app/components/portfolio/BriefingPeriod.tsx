@@ -2,17 +2,18 @@ import { useRef, useState } from 'react';
 import { CalendarDays, ChevronDown } from 'lucide-react';
 import { dateRange, shiftDate, type BriefRange } from './briefingDates';
 
-export function BriefingPeriod({ today, range, apply }: {
+export function BriefingPeriod({ today, range, session, apply }: {
   today: string;
   range: BriefRange;
-  apply: (range: BriefRange) => void;
+  session: string | null;
+  apply: (range: BriefRange | null) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [start, setStart] = useState(range.start);
   const [end, setEnd] = useState(range.end);
   const min = shiftDate(today, -89);
-  const yesterday = shiftDate(today, -1);
-  const label = range.days === 1 ? (range.start === yesterday ? '어제' : range.start.slice(5))
+  const yesterday = session ?? shiftDate(today, -1);
+  const label = range.days === 1 ? (range.start === shiftDate(today, -1) ? '어제' : range.start.slice(5))
     : range.end === today ? '최근 ' + range.days + '일' : range.start.slice(5) + ' ~ ' + range.end.slice(5);
   const valid = start >= min && start <= end && end <= today;
   function choose(from: string, to: string) {
@@ -27,11 +28,14 @@ export function BriefingPeriod({ today, range, apply }: {
     <dialog ref={dialog} aria-label="브리핑 기간 설정" onCancel={e => e.stopPropagation()}
       className="m-auto w-[min(94vw,360px)] rounded-2xl bg-card p-5 text-foreground shadow-xl backdrop:bg-black/50">
       <h3 className="text-lg font-bold">브리핑 기간 설정</h3>
-      <p className="mt-1 text-xs text-muted-foreground">한국 시간 기준 최근 90일 안에서 선택하세요.</p>
+      <p className="mt-1 text-xs text-muted-foreground">어제는 직전 거래일{session ? ' (' + session.slice(5).replace('-', '/') + ')' : ''} 기준입니다.</p>
       <div className="my-4 grid grid-cols-4 gap-1">{[1,7,30,90].map(n => {
         const from = n === 1 ? yesterday : shiftDate(today, 1-n);
         const to = n === 1 ? yesterday : today;
-        return <button key={n} aria-pressed={start === from && end === to} onClick={() => choose(from,to)}
+        return <button key={n} aria-pressed={start === from && end === to} onClick={() => {
+          if (n === 1) { dialog.current?.close(); apply(null); }
+          else choose(from, to);
+        }}
           className="rounded-lg bg-muted py-2 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground">{n === 1 ? '어제' : n + '일'}</button>;
       })}</div>
       <form className="space-y-3 text-sm" onSubmit={e => { e.preventDefault(); if (valid) choose(start,end); }}>

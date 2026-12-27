@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { comparisonPoints, dateRange, shiftDate } from './briefingDates';
+import { comparisonPoints, dateRange, previousSession, shiftDate } from './briefingDates';
 
 describe('브리핑 날짜', () => {
   const points = ['2026-12-28','2026-12-24','2026-12-23'].map(date => ({ date }));
+  it('오늘과 미래 시세를 제외하고 휴장 전 마지막 종가를 찾는다', () => {
+    const quotes = ['2026-12-29', '2026-12-24', '2026-12-28', '2026-12-23'].map(date => ({ date, close: 100 }));
+    expect(previousSession('2026-12-28', [quotes, [{ date: '2026-12-25', close: 0 }]])).toBe('2026-12-24');
+    expect(previousSession('2026-12-28', [])).toBeNull();
+  });
   it('하루는 직전 거래일 종가부터 비교한다', () => {
     expect(comparisonPoints(points,dateRange('2026-12-28','2026-12-28'))).toEqual([points[1],points[0]]);
   });

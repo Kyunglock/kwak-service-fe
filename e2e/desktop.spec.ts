@@ -965,6 +965,7 @@ for (const width of [1366, 390]) {
       const card = (await page.locator('[data-card="' + id + '"]').boundingBox())!;
       const ring = (await spot.boundingBox())!;
       const panel = (await page.locator('.brief-panel').boundingBox())!;
+      if (width >= 1024) expect(panel.width).toBeGreaterThanOrEqual(470);
       expect(Math.abs(card.y - ring.y)).toBeLessThan(5);
       expect(ring.y).toBeGreaterThan(0);
       expect(panel.y + panel.height).toBeLessThanOrEqual(page.viewportSize()!.height);
@@ -972,8 +973,14 @@ for (const width of [1366, 390]) {
       const insight = page.locator('.brief-insight');
       const expected = { summary: '기간 변동', trend: '평가액 변화', stockAllocation: 'AMD 비중 증가', stocks: 'AMD +30.00%' };
       await expect(insight).toContainText(expected[id as keyof typeof expected]);
-      if (id === 'stockAllocation' || id === 'stocks') {
-        await expect(page.locator('.brief-panel summary')).toContainText('1건');
+      const news = page.locator('.brief-panel details');
+      if (id === 'stocks') {
+        await expect(news.locator('summary')).toContainText('보유 종목 뉴스 2건');
+        if (width < 1024) await news.locator('summary').click();
+        await expect(news.getByText('AMD 관련 기사')).toBeVisible();
+        await expect(news.getByText('JNJ 관련 기사')).toBeVisible();
+      } else {
+        await expect(news).toHaveCount(0);
       }
       if (id === 'trend') {
         await expect(page.locator('.trend-card')).toContainText('최근 30일');
@@ -982,6 +989,16 @@ for (const width of [1366, 390]) {
         await expect(spot).toHaveAttribute('data-target','summary');
         await page.keyboard.press('ArrowRight');
         await expect(spot).toHaveAttribute('data-target','trend');
+      }
+      if (id !== 'summary') {
+        await button('기간 설정').click();
+        await button('7일').click();
+        await expect(spot).toHaveAttribute('data-target', id);
+        await expect(insight).toContainText('비교 보류');
+        await button('기간 설정').click();
+        await button('30일').click();
+        await expect(spot).toHaveAttribute('data-target', id);
+        await expect(insight).toContainText(expected[id as keyof typeof expected]);
       }
       await button(id === 'stocks' ? '완료' : '다음').click();
     }
@@ -1012,6 +1029,12 @@ test('어제 기본값과 직접 선택한 기간이 뉴스와 저장 내역에 
   await page.clock.setFixedTime(new Date('2026-12-31T15:30:00Z'));
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDashboard(page);
+  await page.route('**/history/batch?*', route => {
+    const codes = new URL(route.request().url()).searchParams.get('codes')!.split(',');
+    const data = codes.flatMap(stockCd => ['2026-12-29','2026-12-30','2027-01-01'].map((date, i) =>
+      ({ stockCd, date, close: 100 + i })));
+    return route.fulfill({ json: { data } });
+  });
   const saved: string[] = [];
   const news: string[] = [];
   page.on('request', req => {
@@ -1026,8 +1049,8 @@ test('어제 기본값과 직접 선택한 기간이 뉴스와 저장 내역에 
   await page.goto('/?tab=portfolio');
   const button = (name: string) => page.getByRole('button', {name, exact: true});
   await button('브리핑').click();
-  await expect(button('기간 설정')).toContainText('어제');
-  await expect.poll(() => saved[saved.length - 1]).toBe('2026-12-31/2026-12-31');
+  await expect(button('기간 설정')).toContainText('12-30');
+  await expect.poll(() => saved[saved.length - 1]).toBe('2026-12-30/2026-12-30');
   await button('기간 설정').click();
   await page.getByLabel('종료일', { exact: true }).fill('2026-12-25');
   await expect(button('적용')).toBeDisabled();
@@ -1040,10 +1063,14 @@ test('어제 기본값과 직접 선택한 기간이 뉴스와 저장 내역에 
   await page.keyboard.press('Escape');
   await expect(button('기간 설정')).toContainText('12-20 ~ 12-25');
   await expect(page.locator('.trend-card')).toContainText('12-20 ~ 12-25');
-  expect([...new Set(news)]).toEqual(['2026-12-31/2026-12-31','2026-12-20/2026-12-25']);
+  expect([...new Set(news)]).toEqual(['2026-12-30/2026-12-30','2026-12-20/2026-12-25']);
+  await button('기간 설정').click();
+  await button('어제').click();
+  await expect(page.locator('.brief-insight')).toContainText('+$70.00 (+1.00%)');
+  await expect.poll(() => saved[saved.length - 1]).toBe('2026-12-30/2026-12-30');
   await button('브리핑 닫기').click();
   await button('브리핑').click();
-  await expect(button('기간 설정')).toContainText('어제');
+  await expect(button('기간 설정')).toContainText('12-30');
 });
 
 for (const width of [320, 390, 1366]) {

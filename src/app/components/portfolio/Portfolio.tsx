@@ -212,26 +212,17 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
         내 포트폴리오
       </h2>
 
-      {/* 포트폴리오 탭 */}
       <div className="flex items-center gap-2 flex-wrap">
-        {portfolios.map((p) => (
-          <button
-            key={p.portfolioId}
-            aria-pressed={currentPortfolioId === p.portfolioId}
-            aria-busy={pendingId === p.portfolioId}
-            onClick={() => {
-              if (p.portfolioId !== (pendingId ?? currentPortfolioId)) void fetchPortfolioDetail(p.portfolioId);
-            }}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-sm font-medium transition-all border ${
-              currentPortfolioId === p.portfolioId
-                ? "bg-accent border-primary/40 text-primary"
-                : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-primary/30"
-            }`}
-          >
-            <FolderOpen className="w-3 h-3" />
-            <span>{p.portfolioNm}</span>
-          </button>
-        ))}
+        {portfolios.length > 0 && <label className="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-card px-2 text-sm font-medium">
+          <FolderOpen className="size-4 shrink-0 text-primary" />
+          <select aria-label="포트폴리오 선택" aria-busy={pendingId !== null}
+            className="min-w-0 max-w-full bg-card py-2 text-foreground"
+            value={pendingId ?? currentPortfolioId}
+            onChange={event => void fetchPortfolioDetail(Number(event.target.value))}>
+            {portfolios.map(p => <option key={p.portfolioId} value={p.portfolioId}>{p.portfolioNm}</option>)}
+          </select>
+        </label>}
+        {pendingId !== null && <span role="status" className="text-xs text-muted-foreground">불러오는 중…</span>}
         {!!currentPortfolioId && <BriefingHistory key={currentPortfolioId} portfolioId={currentPortfolioId} />}
         <button
           disabled={pendingId !== null}

@@ -1,6 +1,4 @@
 .allocation-donut { container-type: inline-size; display: flex; flex-direction: column; }
-.allocation-donut .desk-tabs { gap: 2px; }
-.allocation-donut .desk-tabs button { padding: 6px 8px; }
 .allocation-body {
   flex: 1;
   min-height: 145px;

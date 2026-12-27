@@ -1,22 +1,15 @@
 import { useState } from 'react';
-import { breakdown, modes, type Holding, type Mode } from './allocationBreakdown';
+import { breakdown, type Holding, type Mode } from './allocationBreakdown';
 import './allocationDonut.css';
 
-export function AllocationDonut({ holdings, format, mode, setMode, briefing }: { mode: Mode; setMode: (mode: Mode) => void; briefing: boolean; holdings: Holding[]; format: (value: number) => string }) {
+export function AllocationDonut({ holdings, format, mode, briefing }: { mode: Mode; briefing: boolean; holdings: Holding[]; format: (value: number) => string }) {
   const [selected, setSelected] = useState('');
   const parts = breakdown(holdings, mode);
   const active = briefing ? parts[0] : parts.find(p => p.key === selected) ?? parts[0];
 
   return (
-    <section className="desk-panel allocation-donut" aria-label="자산 구성">
-      <div className="flex justify-between items-center">
-        <h3>자산 구성</h3>
-        <div className="desk-tabs" role="group" aria-label="구성 기준">
-          {modes.map(m => (
-            <button key={m} aria-pressed={mode === m} onClick={() => { setMode(m); setSelected(''); }}>{m}</button>
-          ))}
-        </div>
-      </div>
+    <section className="desk-panel allocation-donut" aria-label={mode + '별 비중'}>
+      <h3>{mode}별 비중</h3>
       {!active ? <p className="py-10 text-center text-sm text-muted-foreground">평가금액이 있는 종목이 없습니다.</p> : (
         <div className="allocation-body">
           <div className="allocation-ring">

@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Newspaper, X } from 'lucide-react';
 import api from '@/app/utils/apiClient';
 import { useCurrency } from '@/app/contexts/CurrencyContext';
 import type { DividendHistoryRecord, PortfolioItemResponse, TransactionResponse } from '@/app/types';
-import { allocationKey, type Mode, type breakdown } from './allocationBreakdown';
+import { allocationKey, breakdown } from './allocationBreakdown';
 import type { Point } from './portfolioPriceHistory';
 
 import { BriefingBody, SaveBriefing, type Article } from './BriefingHistory';
@@ -22,8 +22,7 @@ type Insight = {
   tickers?: string[];
 };
 type Props = {
-  allocationMode: Mode;
-  allocation: ReturnType<typeof breakdown>;
+  detailCode: string;
   total: number;
   cost: number;
   setRange: (range: BriefRange | null) => void;
@@ -51,7 +50,7 @@ export function PortfolioBriefing(props: Props) {
   </>;
 }
 
-function Report({ grid, total, cost, allocation, allocationMode, setRange, pricesReady, portfolioId, cards, trend, rows, trades, byCode, loadDividends, status, fmt, close }: Props & { grid: Element; close: () => void }) {
+function Report({ grid, total, cost, detailCode, setRange, pricesReady, portfolioId, cards, trend, rows, trades, byCode, loadDividends, status, fmt, close }: Props & { grid: Element; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { convert } = useCurrency();
   const [today] = useState(todayKst);
@@ -142,8 +141,18 @@ function Report({ grid, total, cost, allocation, allocationMode, setRange, price
             (first.value ? ' (' + pct(delta / first.value * 100) + ')' : ''),
         };
       }
+      case 'stockDetail': {
+        const item = rows.find(r => r.stockCd === detailCode)!;
+        const move = moves.find(r => r.stockCd === detailCode);
+        return { title: item.name + ' · ' + item.holdQty + '주', value: fmt(item.value),
+          detail: '비중 ' + item.weight.toFixed(1) + '% · ' + (move ? '종가 변화 ' + pct(move.change) : comparisonStatus),
+          tickers: [detailCode] };
+      }
+      case 'stockAllocation':
+      case 'currencyAllocation':
       case 'allocation': {
-        const [top, next] = allocation;
+        const allocationMode = id === 'allocation' ? '섹터' : id === 'stockAllocation' ? '종목' : '통화';
+        const [top, next] = breakdown(rows, allocationMode);
         if (!top) return { title: '자산 구성', value: '비중 미산정', detail: '평가금액이 있는 종목이 없습니다.' };
         return {
           title: allocationMode + '별 비중 1위', value: top.label + ' ' + top.percent,
@@ -195,7 +204,7 @@ function Report({ grid, total, cost, allocation, allocationMode, setRange, price
   }));
   const focus = insights[step];
   const related = focus.tickers && news ? news.filter(n => focus.tickers?.includes(n.ticker)) : news;
-  const needsPrices = cards.some(c => ['stocks', 'trend'].includes(c.id));
+  const needsPrices = cards.some(c => ['stocks', 'trend', 'stockDetail'].includes(c.id));
   const ready = (!needsPrices || pricesReady) && (!income || dividends);
 
   const lastStep = step === cards.length - 1;

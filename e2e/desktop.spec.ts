@@ -145,15 +145,17 @@ test('포트폴리오, 요청 기반 분석 탭과 예측 배지', async ({ page
   await page.goto('/?tab=portfolio');
   await expect(page.locator('.holdings tbody').first().locator('tr')).toHaveCount(7);
   await page.locator('.holdings tbody tr').first().click();
-  await expect(page.locator('.tx h3')).toContainText('AMD');
+  const detail = page.getByLabel('상세 종목', { exact: true });
   const history = page.locator('.tx tbody tr');
-  for (const code of ['AMD', 'NVDA']) {
-    await page.locator('.holdings tbody tr').filter({ hasText: code }).click();
-    await page.getByRole('button', { name: '매매 내역', exact: true }).click();
-    await expect(history).toHaveCount(1);
-    await expect(history).toContainText(code);
-  }
-  await page.getByRole('button', { name: '전체 내역 보기' }).click();
+  const filter = page.getByLabel('매매 내역 종목', { exact: true });
+  await expect(detail).toHaveValue('AMD');
+  await expect(history).toHaveCount(7);
+  await filter.selectOption('AMD');
+  await page.locator('[data-card="stocks"] tbody tr').filter({ hasText: 'NVDA' }).click();
+  await expect(detail).toHaveValue('NVDA');
+  await expect(history).toHaveCount(1);
+  await expect(history).toContainText('AMD');
+  await filter.selectOption('');
   await expect(history).toHaveCount(7);
   await page.locator('nav').getByText('AI 어시스턴트').click();
   await expect(page.locator('.ai-solo')).toBeVisible();
@@ -303,7 +305,7 @@ test('계정에 저장한 카드 크기와 위치를 다른 기기에서 불러�
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => (await card.boundingBox())?.width ?? Infinity).toBeLessThan(390);
   await edit.click();
-  await expect(page.locator('.card-grip')).toHaveCount(5);
+  await expect(page.locator('.card-grip')).toHaveCount(8);
   await page.getByRole('button', { name: '취소', exact: true }).click();
   await expect(page.locator('.card-grip')).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -352,7 +354,7 @@ test('숨긴 카드를 계정에 저장하고 다시 추가하거나 편집을 �
   await click('취소');
   await expect(trend).toHaveCount(0);
   await edit.click();
-  for (const label of ['자산 요약', '자산 구성', '보유 종목', '매매 내역']) {
+  for (const label of ['자산 요약', '섹터별 비중', '종목별 비중', '통화별 비중', '보유 종목', '종목 상세', '매매 내역']) {
     await click(label + ' 숨기기');
   }
   await click('배치 저장');
@@ -367,7 +369,7 @@ test('숨긴 카드를 계정에 저장하고 다시 추가하거나 편집을 �
   await expect(trend).toBeVisible();
   await edit.click();
   await click('기본 배치');
-  await expect(page.locator('[data-card]')).toHaveCount(5);
+  await expect(page.locator('[data-card]')).toHaveCount(8);
   expect(errors).toEqual([]);
 });
 
@@ -389,7 +391,7 @@ test('기존 배치에 배당 카드 두 개를 추가하고 월별 지급 내�
   await page.goto('/?tab=portfolio');
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await click('배치 편집');
-  await expect(page.locator('[data-card]')).toHaveCount(5);
+  await expect(page.locator('[data-card]')).toHaveCount(8);
   await click('배당금 추가');
   await click('월별 배당 내역 추가');
   const summary = page.locator('[data-card="dividends"]');
@@ -840,19 +842,19 @@ test('포트폴리오 전환 중 기존 카드를 유지하고 늦은 응답을 
   });
   await page.route('**/portfolios/3/detail', r => r.fulfill({ json: { data: data(3) } }));
   await page.goto('/?tab=portfolio');
-  const tab = (id: number) => page.getByRole('button', { name: '계좌' + id, exact: true });
+  const account = page.getByLabel('포트폴리오 선택', { exact: true });
   const summary = page.locator('[data-card="summary"]');
   await expect(summary).toContainText('$100.00');
-  await tab(2).click();
-  await expect(tab(2)).toHaveAttribute('aria-busy', 'true');
-  await expect(tab(1)).toHaveAttribute('aria-pressed', 'true');
+  await account.selectOption('2');
+  await expect(account).toHaveAttribute('aria-busy', 'true');
+  await expect(account).toHaveValue('2');
   await expect(summary).toContainText('$100.00');
-  await tab(3).click();
+  await account.selectOption('3');
   await expect(summary).toContainText('$300.00');
   const late = page.waitForResponse(r => r.url().endsWith('/portfolios/2/detail'));
   release();
   await (await late).finished();
-  await expect(tab(3)).toHaveAttribute('aria-pressed', 'true');
+  await expect(account).toHaveValue('3');
   await expect(summary).toContainText('$300.00');
   expect(errors).toEqual([]);
 });
@@ -885,7 +887,7 @@ test('종가 응답이 늦어도 자산 추이 차트를 유지하고 계좌와 
   const initial = await line.getAttribute('d');
   const svg = await chart.elementHandle();
   const requested = page.waitForRequest(r => r.url().includes('history/batch?codes=MSFT'));
-  await page.getByRole('button', { name: '계좌2' }).click();
+  await page.getByLabel('포트폴리오 선택', { exact: true }).selectOption('2');
   await requested;
   await expect(line).toHaveAttribute('d', initial!);
   await expect(page.locator('[data-card="summary"]')).toContainText('$100.00');
@@ -898,23 +900,23 @@ test('종가 응답이 늦어도 자산 추이 차트를 유지하고 계좌와 
 });
 
 for (const width of [320, 390, 1440]) {
-  test('자산 구성 도넛의 섹터·종목·통화 전환 ' + width, async ({ page }) => {
+  test('자산 구성 도넛의 섹터·종목·통화 독립 표시 ' + width, async ({ page }) => {
     const errors = await mockDashboard(page);
     await page.setViewportSize({ width, height: 850 });
     await page.goto('/?tab=portfolio');
-    const card = page.getByRole('region', { name: '자산 구성' });
-    await expect(card.getByRole('img', { name: '섹터별 평가금액 비중' })).toBeVisible();
-    await expect(card.locator('circle')).toHaveCount(3);
-    await card.getByRole('button', { name: '종목', exact: true }).click();
-    await expect(card.locator('circle')).toHaveCount(7);
-    await card.locator('.allocation-legend button').filter({ hasText: 'AAPL' }).click();
-    await expect(card.locator('.allocation-center')).toContainText('13.9%');
-    await expect(card.locator('.allocation-center')).toContainText('AAPL');
-    await card.getByRole('button', { name: '통화', exact: true }).click();
-    await expect(card.locator('circle')).toHaveCount(1);
-    await expect(card.locator('.allocation-center')).toContainText('100.0%');
-    await expect(card.locator('.allocation-legend')).toContainText('$7,210.00');
-    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const sector = page.getByRole('region', {name: '섹터별 비중'});
+    const stock = page.getByRole('region', {name: '종목별 비중'});
+    const currency = page.getByRole('region', {name: '통화별 비중'});
+    await expect(page.locator('.holdings .desk-tabs, .holdings [role=tablist]')).toHaveCount(0);
+    await expect(sector.locator('circle')).toHaveCount(3);
+    await expect(stock.locator('circle')).toHaveCount(7);
+    await stock.locator('.allocation-legend button').filter({ hasText: 'AAPL' }).click();
+    await expect(stock.locator('.allocation-center')).toContainText('13.9%');
+    await expect(sector.locator('.allocation-center')).toContainText('기술주');
+    await expect(currency.locator('circle')).toHaveCount(1);
+    await expect(currency.locator('.allocation-center')).toContainText('100.0%');
+    await expect(currency.locator('.allocation-legend')).toContainText('$7,210.00');
+    for (const card of [sector, stock, currency]) expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(errors).toEqual([]);
   });
 }
@@ -930,12 +932,11 @@ test('통화별 도넛은 보유 통화를 구분하고 긴 종목명을 카드 
     activePortfolioId: 1, portfolios: [{ portfolioId: 1, portfolioNm: '계좌' }], positions, transactions: [],
   } } }));
   await page.goto('/?tab=portfolio');
-  const card = page.getByRole('region', { name: '자산 구성' });
-  await card.getByRole('button', { name: '통화', exact: true }).click();
+  let card = page.getByRole('region', { name: '통화별 비중' });
   await expect(card.locator('circle')).toHaveCount(2);
   await expect(card.locator('.allocation-legend')).toContainText('USD');
   await expect(card.locator('.allocation-legend')).toContainText('KRW');
-  await card.getByRole('button', { name: '종목', exact: true }).click();
+  card = page.getByRole('region', { name: '종목별 비중' });
   await expect(card.locator('.allocation-legend button')).toHaveCount(2);
   expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
 });
@@ -948,7 +949,7 @@ for (const width of [1366, 390]) {
     await button('브리핑').click();
     await button('기간 설정').click();
     await button('30일').click();
-    for (const id of ['summary','trend','allocation','stocks','history']) {
+    for (const id of ['summary','trend','allocation','stockAllocation','currencyAllocation','stocks','stockDetail','history']) {
       const spot = page.locator('.brief-spot');
       await expect(spot).toHaveAttribute('data-target', id);
       await page.waitForTimeout(300);
@@ -960,7 +961,7 @@ for (const width of [1366, 390]) {
       expect(panel.y + panel.height).toBeLessThanOrEqual(page.viewportSize()!.height);
       expect(panel.x >= ring.x + ring.width || panel.x + panel.width <= ring.x || panel.y >= ring.y + ring.height).toBe(true);
       const insight = page.locator('.brief-insight');
-      const expected = { summary: '현재 총 평가금액', trend: '평가액 변화', allocation: '기술주 42.9%', stocks: '등락 폭', history: '매수 0건' };
+      const expected = { summary: '현재 총 평가금액', trend: '평가액 변화', allocation: '기술주 42.9%', stockAllocation: '종목별 비중 1위', currencyAllocation: 'USD 100.0%', stockDetail: 'AMD', stocks: '등락 폭', history: '매수 0건' };
       await expect(insight).toContainText(expected[id as keyof typeof expected]);
       if (id === 'allocation' || id === 'stocks') {
         await expect(page.locator('.brief-panel summary')).toContainText('1건');
@@ -982,7 +983,7 @@ for (const width of [1366, 390]) {
 }
 
 test('브리핑은 저장된 배치 순서와 숨김 설정을 따른다', async ({ page }) => {
-  const cards = ['allocation', 'summary', 'stocks', 'trend', 'history'].map((i, index) => ({
+  const cards = ['allocation', 'summary', 'stocks', 'trend', 'history', 'stockAllocation', 'currencyAllocation', 'stockDetail'].map((i, index) => ({
     i, x: 0, y: index * 10, w: 12, h: 10, hidden: index >= 2,
   }));
   await mockDashboard(page, { layout: { cols: 12, cards } });

@@ -1,6 +1,5 @@
 import { comparisonPoints, todayKst, type BriefRange } from './briefingDates';
 import { AllocationDonut } from './AllocationDonut';
-import { breakdown, type Mode } from './allocationBreakdown';
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { dividendLoader } from '@/app/services/dividendService';
 import { DividendCard } from './DividendCard';
@@ -46,12 +45,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
   const fmt = (v: number) =>
     v.toLocaleString(currency === 'USD' ? 'en-US' : 'ko-KR', { style: 'currency', currency });
   const [selected, select] = useState('');
-  const [detail, setDetail] = useState(false);
-  function showDetail(code: string) {
-    select(code);
-    setDetail(true);
-  }
-  const [allocationMode, setAllocationMode] = useState<Mode>('섹터');
+  const [historyCode, filterHistory] = useState('');
   const [briefRange, setBriefRange] = useState<BriefRange | null>(null);
   const [months, setMonths] = useState(3);
   const [detailMonths, setDetailMonths] = useState(1);
@@ -61,7 +55,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
   });
   useLayoutEffect(() => {
     select('');
-    setDetail(false);
+    filterHistory('');
   }, [portfolioId]);
   const points = history?.points ?? [];
   const status = !history ? '종가를 불러오는 중입니다.'
@@ -95,7 +89,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
   const rows = holdings
     .map((p) => ({ ...p, weight: total ? (p.value * 100) / total : 0 }))
     .sort((a, b) => (a[sort.key] - b[sort.key]) * sort.dir);
-  const item = rows.find((r) => r.stockCd === selected);
+  const item = rows.find((r) => r.stockCd === selected) ?? rows[0];
   const start = cutoff(months),
     detailStart = cutoff(detailMonths);
   const dates = [...new Set(points.map((p) => p.date))].sort();
@@ -166,18 +160,18 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
       </ResponsiveContainer>
     );
   }
-  const period = (n: number, set: (v: number) => void) => (
-    <div className="desk-tabs">
-      {[1, 3, 12].map((m) => (
-        <button key={m} aria-pressed={n === m} onClick={() => set(m)}>
-          {m === 12 ? '1년' : m + '개월'}
-        </button>
-      ))}
-    </div>
+  const period = (label: string, n: number, set: (v: number) => void) => (
+    <select aria-label={label + ' 기간'} value={n} onChange={e => set(Number(e.target.value))}
+      className="rounded-lg border border-border bg-card px-2 py-1 text-sm">
+      {[1, 3, 12].map(m => <option key={m} value={m}>{m === 12 ? '1년' : m + '개월'}</option>)}
+    </select>
   );
+  const detailPoints = byCode.get(item.stockCd) ?? [];
+  const tradeCodes = [...new Set(transactions.map(t => t.stockCd))].sort();
+  const filter = tradeCodes.includes(historyCode) ? historyCode : '';
   return (
     <PortfolioGrid renderBriefing={cards => <PortfolioBriefing key={portfolioId} portfolioId={portfolioId}
-      allocationMode={allocationMode} allocation={breakdown(holdings, allocationMode)}
+      detailCode={item.stockCd}
       total={total} cost={cost} setRange={setBriefRange} pricesReady={!!history && !history.failed} cards={cards} trend={trend} rows={rows} trades={trades} byCode={byCode}
       loadDividends={loadDividends} status={status} fmt={fmt} />} portfolioId={portfolioId} onAddClick={onAddClick}>
       <div className="desk-panel totals">
@@ -205,14 +199,14 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
           <h3>
             자산 추이 <small>종가 기준</small>
           </h3>
-          {briefRange ? <small>{briefRange.days === 1 ? '직전 거래일 대비' : briefRange.end === todayKst() ? '최근 ' + briefRange.days + '일' : briefRange.start.slice(5) + ' ~ ' + briefRange.end.slice(5)}</small> : period(months, setMonths)}
+          {briefRange ? <small>{briefRange.days === 1 ? '직전 거래일 대비' : briefRange.end === todayKst() ? '최근 ' + briefRange.days + '일' : briefRange.start.slice(5) + ' ~ ' + briefRange.end.slice(5)}</small> : period('자산 추이', months, setMonths)}
         </div>
         <div className="min-h-0 flex-1">{chart(briefRange ? comparisonPoints(trend, briefRange) : trend.filter(point => point.date >= start))}</div>
       </section>
-      <AllocationDonut mode={allocationMode} setMode={setAllocationMode} briefing={!!briefRange} holdings={holdings} format={fmt} />
+      <AllocationDonut mode="섹터" briefing={!!briefRange} holdings={holdings} format={fmt} />
       <section className="desk-panel">
         <h3>
-          보유 종목 <small>종목을 선택하면 상세 차트가 열립니다.</small>
+          보유 종목 <small>선택한 종목은 종목 상세 카드에 표시됩니다.</small>
         </h3>
         <div className="overflow-auto mt-3">
           <table>
@@ -238,7 +232,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
                 <tr
                   key={p.stockCd}
                   className={selected === p.stockCd ? 'bg-accent' : ''}
-                  onClick={() => showDetail(p.stockCd)}
+                  onClick={() => select(p.stockCd)}
                 >
                   <td>
                     <button className="font-semibold">
@@ -276,46 +270,34 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
         </div>
       </section>
       <section className="desk-panel tx">
-        <div className="desk-tabs mb-3">
-          <button aria-pressed={!!briefRange || !detail || !item} onClick={() => setDetail(false)}>
-            매매 내역
-          </button>
-          <button aria-pressed={!briefRange && detail && !!item} onClick={() => showDetail(item?.stockCd ?? rows[0].stockCd)}>
-            종목 상세
-          </button>
-        </div>
-        {!briefRange && detail && item ? (
-          <>
-            <h3>
-              {item.name}{' '}
-              <small>
-                {item.stockCd} · {item.holdQty}주
-              </small>
-            </h3>
-            {period(detailMonths, setDetailMonths)}
-            <div className="h-[205px]">{chart(
-              (byCode.get(selected) || [])
-                .filter((p) => p.date >= detailStart)
-                .map((p) => ({ date: p.date, value: convert(p.close, item.currency) })),
-            )}</div>
-            <p>
-              평가금액 {fmt(item.value)} · 비중 {item.weight.toFixed(1)}%
-            </p>
-          </>
-        ) : (
-          <>
-            {!briefRange && item && (
-              <div className="mb-3 flex items-center justify-between gap-2 text-sm">
-                <strong>{item.name} 매매 내역</strong>
-                <button className="text-primary" onClick={() => select('')}>전체 내역 보기</button>
-              </div>
-            )}
-            {children(briefRange ? transactions.filter(tx => tx.transDt.slice(0,10) >= briefRange.start && tx.transDt.slice(0,10) <= briefRange.end) : item ? transactions.filter(tx => tx.stockCd === item.stockCd) : transactions)}
-          </>
-        )}
+        {!briefRange && <select aria-label="매매 내역 종목" value={filter}
+          onChange={e => filterHistory(e.target.value)} className="mb-3 max-w-full rounded-lg border border-border bg-card px-2 py-1 text-sm">
+          <option value="">전체 종목</option>
+          {tradeCodes.map(code => <option key={code} value={code}>{code}</option>)}
+        </select>}
+        {children(briefRange ? transactions.filter(tx => tx.transDt.slice(0,10) >= briefRange.start && tx.transDt.slice(0,10) <= briefRange.end)
+          : filter ? transactions.filter(tx => tx.stockCd === filter) : transactions)}
       </section>
       <DividendCard range={briefRange} key={"dividends-" + portfolioId} positions={positions} load={loadDividends} />
       <DividendCard range={briefRange} key={"monthly-" + portfolioId} positions={positions} load={loadDividends} monthly />
+      <AllocationDonut mode="종목" briefing={!!briefRange} holdings={holdings} format={fmt} />
+      <AllocationDonut mode="통화" briefing={!!briefRange} holdings={holdings} format={fmt} />
+      <section className="desk-panel" aria-label="종목 상세">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3>종목 상세</h3>
+          {!briefRange && period('종목 상세', detailMonths, setDetailMonths)}
+        </div>
+        <select aria-label="상세 종목" value={item.stockCd} onChange={e => select(e.target.value)}
+          className="my-3 w-full rounded-lg border border-border bg-card px-2 py-2 text-sm">
+          {rows.map(r => <option key={r.stockCd} value={r.stockCd}>{r.name}{r.name === r.stockCd ? '' : ' · ' + r.stockCd}</option>)}
+        </select>
+        <small>{item.holdQty}주 · 비중 {item.weight.toFixed(1)}%</small>
+        <div className="h-[205px]">{chart(
+          (briefRange ? comparisonPoints(detailPoints, briefRange) : detailPoints.filter(p => p.date >= detailStart))
+            .map(p => ({ date: p.date, value: convert(p.close, item.currency) })),
+        )}</div>
+        <p className="text-sm">평가금액 <b>{fmt(item.value)}</b> · 평가 손익 {fmt(item.value - item.cost)}</p>
+      </section>
     </PortfolioGrid>
   );
 }

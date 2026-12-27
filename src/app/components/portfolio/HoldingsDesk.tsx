@@ -1,3 +1,4 @@
+import { PortfolioActions } from './PortfolioActions';
 import { comparisonPoints, todayKst, type BriefRange } from './briefingDates';
 import { AllocationDonut } from './AllocationDonut';
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
@@ -166,34 +167,39 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
       {[1, 3, 12].map(m => <option key={m} value={m}>{m === 12 ? '1년' : m + '개월'}</option>)}
     </select>
   );
-  const detailPoints = byCode.get(item.stockCd) ?? [];
+  const profit = total - cost;
+  const sign = profit > 0 ? '+' : '';
+
   const tradeCodes = [...new Set(transactions.map(t => t.stockCd))].sort();
   const filter = tradeCodes.includes(historyCode) ? historyCode : '';
+  const renderBriefing = (cards: { id: string; label: string }[]) => (
+    <PortfolioBriefing key={portfolioId} portfolioId={portfolioId}
+      detailCode={item?.stockCd ?? ''}
+      setRange={setBriefRange} pricesReady={!!history && !history.failed} priceFailed={!!history?.failed} cards={cards} trend={trend} rows={rows} trades={trades} byCode={byCode}
+      loadDividends={loadDividends} status={status} fmt={fmt} />
+  );
+  if (!item) return (
+    <div className="holdings space-y-4" style={{ display: 'block' }}>
+      <PortfolioActions onAddClick={onAddClick} briefing={renderBriefing([{ id: 'history', label: '매매 내역' }])} />
+      <div data-card="history">{children(transactions)}</div>
+    </div>
+  );
+  const detailPoints = byCode.get(item.stockCd) ?? [];
   return (
-    <PortfolioGrid renderBriefing={cards => <PortfolioBriefing key={portfolioId} portfolioId={portfolioId}
-      detailCode={item.stockCd}
-      total={total} cost={cost} setRange={setBriefRange} pricesReady={!!history && !history.failed} cards={cards} trend={trend} rows={rows} trades={trades} byCode={byCode}
-      loadDividends={loadDividends} status={status} fmt={fmt} />} portfolioId={portfolioId} onAddClick={onAddClick}>
-      <div className="desk-panel totals">
-        {[
-          ['총 평가금액', fmt(total)],
-          ['투자 원금', fmt(cost)],
-          ['평가 손익', fmt(total - cost)],
-          ['누적 수익률', cost ? ((total / cost - 1) * 100).toFixed(2) + '%' : '—'],
-          ['보유 종목', rows.length + '개'],
-        ].map(([label, value], i) => (
-          <div key={label}>
-            <small>{label}</small>
-            <b
-              style={{
-                color: i === 2 || i === 3 ? (total >= cost ? 'var(--up)' : 'var(--down)') : undefined,
-              }}
-            >
-              {value}
-            </b>
-          </div>
-        ))}
-      </div>
+    <PortfolioGrid renderBriefing={renderBriefing} portfolioId={portfolioId} onAddClick={onAddClick}>
+      <section className="desk-panel totals" aria-label="자산 요약">
+        <div className="asset-profit">
+          <small>총 평가손익</small>
+          <b style={{ color: profit > 0 ? 'var(--up)' : profit < 0 ? 'var(--down)' : undefined }}>
+            {sign}{fmt(profit)}
+            {cost > 0 && <span aria-label="평가수익률">{sign}{(profit / cost * 100).toFixed(2)}%</span>}
+          </b>
+        </div>
+        <div className="asset-meta">
+          <div><small>매입금액</small><b>{fmt(cost)}</b></div>
+          <div><small>평가금액</small><b>{fmt(total)}</b></div>
+        </div>
+      </section>
       <section className="desk-panel trend-card">
         <div className="flex justify-between items-center">
           <h3>

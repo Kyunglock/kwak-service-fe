@@ -29,6 +29,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
   const [currentPortfolioId, setCurrentPortfolioId] = useState<number>(0);
   const [positions, setPositions] = useState<PortfolioItemResponse[]>([]);
   const [transactions, setTransactions] = useState<TransactionResponse[]>([]);
+  const hasActivity = positions.length > 0 || transactions.some(t => t.transType === 'SELL');
   const [tradeDialogStocks, setTradeDialogStocks] = useState<StockWithPrice[]>([]);
   const [loading, setLoading] = useState(true);
   const [pendingId, setPendingId] = useState<number | null>(null);
@@ -273,7 +274,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
 
       <div className="space-y-5" aria-busy={pendingId !== null}
         ref={node => { if (node) node.inert = pendingId !== null && pendingId !== currentPortfolioId; }}>
-        {(loading || !currentPortfolioId || !positions.length) && <PortfolioActions onAddClick={handleAddClick} />}
+        {(loading || !currentPortfolioId || !hasActivity) && <PortfolioActions onAddClick={handleAddClick} />}
         {loading || !positions.length ? (
           <PositionList
             positions={positions}
@@ -284,7 +285,7 @@ export function Portfolio({ stockPrices }: PortfolioProps) {
           />
         ) : null}
         {!loading &&
-          (currentPortfolioId && positions.length ? (
+          (currentPortfolioId && hasActivity ? (
             <HoldingsDesk
               history={history}
               onAddClick={handleAddClick}

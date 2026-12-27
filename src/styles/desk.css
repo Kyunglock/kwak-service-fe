@@ -94,20 +94,6 @@
   gap: 14px;
   font-variant-numeric: tabular-nums;
 }
-.totals {
-  display: grid;
-  grid-column: 1/-1;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 12px;
-}
-.totals > div + div {
-  border-left: 1px solid var(--border);
-  padding-left: 18px;
-}
-.totals b {
-  display: block;
-  font-size: clamp(15px, 1.25vw, 24px);
-}
 .holdings table {
   width: 100%;
   white-space: nowrap;
@@ -144,9 +130,6 @@
 @media (max-width: 1350px) {
   .holdings {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .totals {
-    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
   }
 }
 

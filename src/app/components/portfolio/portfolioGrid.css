@@ -34,10 +34,28 @@
   max-height: none;
 }
 .portfolio-slot > .totals {
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-  align-content: center;
-  align-content: safe center;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 10px;
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.asset-profit b, .asset-meta {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px;
+}
+.asset-profit b { font-size: clamp(23px, 7cqi, 34px); letter-spacing: -.035em; }
+.asset-profit span {
+  font-size: 15px; letter-spacing: normal; background: color-mix(in srgb, currentColor 9%, transparent);
+  border-radius: 6px; padding: 2px 6px;
+}
+.asset-meta small { display: block; }
+.asset-meta { border-top: 1px solid var(--border); padding-top: 12px; justify-content: space-between; font-size: 14px; }
+.portfolio-slot[data-card="summary"] { container-type: inline-size; }
+@container (min-width: 780px) {
+  .totals > .asset-meta { border-top: 0; padding: 0 0 0 3%; border-left: 1px solid var(--border); width: 49%; }
+  .totals > .asset-meta b { font-size: 16px; }
+  .portfolio-slot > .totals { flex-direction: row; align-items: center; justify-content: space-between; padding-inline: 3%; }
 }
 .portfolio-slot > .trend-card { display: flex; flex-direction: column; }
 .portfolio-slot > .desk-panel > .flex.justify-between { flex-wrap: wrap; }

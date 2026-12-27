@@ -13,7 +13,7 @@ const ids = [...originalIds, 'dividends', 'monthlyDividends', 'stockAllocation',
 
 function defaults(cols: number): CardLayout[] {
   const wide = cols === 12;
-  const summary = wide ? 4 : cols === 6 ? 6 : 10;
+  const summary = wide ? 4 : cols === 6 ? 5 : 7;
   const donuts = summary + 10;
   const holdings = donuts + (wide ? 10 : 30);
   const history = holdings + (wide ? 16 : 30);

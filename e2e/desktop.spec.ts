@@ -852,3 +852,86 @@ test('포트폴리오 전환 중 기존 카드를 유지하고 늦은 응답을 
   await expect(summary).toContainText('$300.00');
   expect(errors).toEqual([]);
 });
+
+test('종가 응답이 늦어도 자산 추이 차트를 유지하고 계좌와 함께 교체한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  const portfolios = [1, 2].map(portfolioId => ({ portfolioId, portfolioNm: '계좌' + portfolioId }));
+  const data = (stockCd: string, qty: number) => ({
+    portfolios, activePortfolioId: 1,
+    positions: [{ stockCd, holdQty: qty, buyPrice: 80, buyAmount: 80 * qty, currency: 'USD', closePrice: 100 }],
+    transactions: [{ stockCd, transId: 1, currency: 'USD', transDt: '2025-01-01', transType: 'BUY', qty, price: 80, amount: 80 * qty }],
+  });
+  await page.route('**/portfolios/dashboard', r => r.fulfill({ json: { data: data('AAPL', 1) } }));
+  await page.route('**/portfolios/2/detail', r => r.fulfill({ json: { data: data('MSFT', 2) } }));
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/history/batch?**', async r => {
+    const stockCd = new URL(r.request().url()).searchParams.get('codes');
+    if (stockCd === 'MSFT') await waiting;
+    const points = [0, 1, 2].map(i => ({
+      stockCd, date: new Date(Date.now() - (3 - i) * 86400000).toISOString().slice(0, 10),
+      close: stockCd === 'MSFT' ? 100 - i : 100 + i,
+    }));
+    await r.fulfill({ json: { data: points } });
+  });
+  await page.goto('/?tab=portfolio');
+  const chart = page.locator('[data-card="trend"] .recharts-surface');
+  const line = chart.locator('.recharts-area-curve');
+  await expect(line).toBeVisible();
+  const initial = await line.getAttribute('d');
+  const svg = await chart.elementHandle();
+  const requested = page.waitForRequest(r => r.url().includes('history/batch?codes=MSFT'));
+  await page.getByRole('button', { name: '계좌2' }).click();
+  await requested;
+  await expect(line).toHaveAttribute('d', initial!);
+  await expect(page.locator('[data-card="summary"]')).toContainText('$100.00');
+  release();
+  await expect(page.locator('[data-card="summary"]')).toContainText('$200.00');
+  await expect(line).toBeVisible();
+  await expect(line).not.toHaveAttribute('d', initial!);
+  expect(await svg!.evaluate(el => el.isConnected)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+for (const width of [320, 390, 1440]) {
+  test('자산 구성 도넛의 섹터·종목·통화 전환 ' + width, async ({ page }) => {
+    const errors = await mockDashboard(page);
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto('/?tab=portfolio');
+    const card = page.getByRole('region', { name: '자산 구성' });
+    await expect(card.getByRole('img', { name: '섹터별 평가금액 비중' })).toBeVisible();
+    await expect(card.locator('circle')).toHaveCount(3);
+    await card.getByRole('button', { name: '종목', exact: true }).click();
+    await expect(card.locator('circle')).toHaveCount(7);
+    await card.locator('.allocation-legend button').filter({ hasText: 'AAPL' }).click();
+    await expect(card.locator('.allocation-center')).toContainText('13.9%');
+    await expect(card.locator('.allocation-center')).toContainText('AAPL');
+    await card.getByRole('button', { name: '통화', exact: true }).click();
+    await expect(card.locator('circle')).toHaveCount(1);
+    await expect(card.locator('.allocation-center')).toContainText('100.0%');
+    await expect(card.locator('.allocation-legend')).toContainText('$7,210.00');
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('통화별 도넛은 보유 통화를 구분하고 긴 종목명을 카드 안에 표시한다', async ({ page }) => {
+  await mockDashboard(page);
+  await page.setViewportSize({ width: 320, height: 740 });
+  const positions = ['USD', 'KRW'].map((currency, i) => ({
+    currency, stockCd: i ? '005930.KS' : 'AAPL', holdQty: 1, closePrice: i ? 150000 : 100,
+    stockNmKo: '아주 긴 이름의 대형주 상장지수펀드 ' + i, buyPrice: i ? 120000 : 90, buyAmount: i ? 120000 : 90,
+  }));
+  await page.route('**/portfolios/dashboard', r => r.fulfill({ json: { data: {
+    activePortfolioId: 1, portfolios: [{ portfolioId: 1, portfolioNm: '계좌' }], positions, transactions: [],
+  } } }));
+  await page.goto('/?tab=portfolio');
+  const card = page.getByRole('region', { name: '자산 구성' });
+  await card.getByRole('button', { name: '통화', exact: true }).click();
+  await expect(card.locator('circle')).toHaveCount(2);
+  await expect(card.locator('.allocation-legend')).toContainText('USD');
+  await expect(card.locator('.allocation-legend')).toContainText('KRW');
+  await card.getByRole('button', { name: '종목', exact: true }).click();
+  await expect(card.locator('.allocation-legend button')).toHaveCount(2);
+  expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+});

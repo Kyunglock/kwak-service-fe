@@ -1,3 +1,4 @@
+import { isUsSession } from './usSessions';
 import api from '@/app/utils/apiClient';
 import type { PortfolioItemResponse, TransactionResponse } from '@/app/types';
 
@@ -23,7 +24,10 @@ export async function loadPriceHistory(
       }));
     }
     const responses = await Promise.all(requests);
-    return { codes, points: responses.flatMap(r => r.data.data ?? []), failed: false };
+    const usCodes = new Set([...positions, ...transactions].filter(row => row.currency === 'USD').map(row => row.stockCd));
+    const points = responses.flatMap(r => r.data.data ?? [])
+      .filter(p => !usCodes.has(p.stockCd) || isUsSession(p.date));
+    return { codes, points, failed: false };
   } catch {
     return { codes, points: [], failed: true };
   }

@@ -1,12 +1,24 @@
+import { isUsSession } from './usSessions';
 import { describe, expect, it } from 'vitest';
-import { comparisonPoints, dateRange, previousSession, shiftDate } from './briefingDates';
+import { comparisonPoints, dateRange, previousSession, previousUsDay, shiftDate } from './briefingDates';
 
 describe('브리핑 날짜', () => {
   const points = ['2026-12-28','2026-12-24','2026-12-23'].map(date => ({ date }));
   it('오늘과 미래 시세를 제외하고 휴장 전 마지막 종가를 찾는다', () => {
     const quotes = ['2026-12-29', '2026-12-24', '2026-12-28', '2026-12-23'].map(date => ({ date, close: 100 }));
-    expect(previousSession('2026-12-28', [quotes, [{ date: '2026-12-25', close: 0 }]])).toBe('2026-12-24');
+    expect(previousSession('2026-12-28', [quotes, [{ date: '2026-12-25', close: 125 }]])).toBe('2026-12-24');
     expect(previousSession('2026-12-28', [])).toBeNull();
+  });
+  it('미국 휴장일에 가격이 기록되어도 조기 폐장한 24일을 선택한다', () => {
+    expect(previousUsDay('2026-12-27')).toBe('2026-12-24');
+    expect(previousUsDay('2026-12-28')).toBe('2026-12-24');
+    expect(isUsSession('2026-12-24')).toBe(true);
+    expect(isUsSession('2026-12-25')).toBe(false);
+    expect(isUsSession('2026-04-03')).toBe(false);
+    expect(isUsSession('2026-07-03')).toBe(false);
+    expect(isUsSession('2027-12-24')).toBe(false);
+    expect(isUsSession('2027-12-31')).toBe(true);
+    expect(previousSession('2026-07-04', [[{ date: '2026-07-03', close: 90 }]], false)).toBe('2026-07-03');
   });
   it('하루는 직전 거래일 종가부터 비교한다', () => {
     expect(comparisonPoints(points,dateRange('2026-12-28','2026-12-28'))).toEqual([points[1],points[0]]);

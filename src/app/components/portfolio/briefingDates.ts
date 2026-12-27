@@ -1,3 +1,4 @@
+import { isUsSession } from './usSessions';
 export type BriefRange = { start: string; end: string; days: number };
 
 const day = 86400000;
@@ -9,13 +10,18 @@ export function shiftDate(date: string, offset: number) {
   return new Date(Date.parse(date) + offset * day).toISOString().slice(0, 10);
 }
 
-// Use actual closing dates so exchange holidays and consecutive closures are skipped.
-export function previousSession(today: string, histories: Iterable<{ date: string; close: number }[]>) {
+export function previousUsDay(today: string) {
+  let date = shiftDate(today, -1);
+  while (!isUsSession(date)) date = shiftDate(date, -1);
+  return date;
+}
+
+export function previousSession(today: string, histories: Iterable<{ date: string; close: number }[]>, usMarket = true) {
   const min = shiftDate(today, -89);
   let latest = '';
   for (const points of histories) {
     for (const { date, close } of points) {
-      if (close > 0 && date >= min && date < today && date > latest) latest = date;
+      if (close > 0 && date >= min && date < today && date > latest && (!usMarket || isUsSession(date))) latest = date;
     }
   }
   return latest || null;

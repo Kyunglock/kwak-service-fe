@@ -12,7 +12,7 @@ import type { Point } from './portfolioPriceHistory';
 import { BriefingBody, SaveBriefing, type Article } from './BriefingHistory';
 import './briefingTour.css';
 import { BriefingPeriod } from './BriefingPeriod';
-import { comparisonPoints, dateRange, previousSession, shiftDate, todayKst, type BriefRange } from './briefingDates';
+import { comparisonPoints, dateRange, previousSession, previousUsDay, shiftDate, todayKst, type BriefRange } from './briefingDates';
 import { useCardSpotlight } from './useCardSpotlight';
 
 type Dividends = Record<string, DividendHistoryRecord[]>;
@@ -55,9 +55,12 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const dialog = useRef<HTMLDialogElement>(null);
   const { convert } = useCurrency();
   const [today] = useState(todayKst);
-  const session = previousSession(today, rows.length
-    ? rows.map(row => byCode.get(row.stockCd) ?? []) : byCode.values());
-  const presetDate = session ?? shiftDate(today, -1);
+  const instruments = rows.length ? rows : trades;
+  const usCodes = new Set(instruments.filter(row => row.currency === 'USD').map(row => row.stockCd));
+  const usMarket = usCodes.size > 0;
+  const histories = usMarket ? [...usCodes].map(code => byCode.get(code) ?? []) : byCode.values();
+  const session = previousSession(today, histories, usMarket);
+  const presetDate = session ?? (usMarket ? previousUsDay(today) : shiftDate(today, -1));
   const [customRange, changeRange] = useState<BriefRange | null>(null);
   const preset = useMemo(() => dateRange(presetDate, presetDate), [presetDate]);
   const range = customRange ?? preset;
@@ -284,7 +287,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
         <h2 id="brief-title" className="flex items-center gap-2 text-base font-bold">
           <span className="text-xs font-semibold text-primary">{step + 1}/{cards.length}</span>{section.label}
         </h2>
-        <BriefingPeriod range={range} today={today} session={session} apply={next => {
+        <BriefingPeriod range={range} today={today} session={presetDate} apply={next => {
           if ((next ?? preset).start === start && (next ?? preset).end === end) {
             changeRange(next);
             return;

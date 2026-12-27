@@ -860,6 +860,7 @@ test('포트폴리오 전환 중 기존 카드를 유지하고 늦은 응답을 
 });
 
 test('종가 응답이 늦어도 자산 추이 차트를 유지하고 계좌와 함께 교체한다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-27T03:00:00Z'));
   const errors = await mockDashboard(page);
   const portfolios = [1, 2].map(portfolioId => ({ portfolioId, portfolioNm: '계좌' + portfolioId }));
   const data = (stockCd: string, qty: number) => ({
@@ -875,7 +876,7 @@ test('종가 응답이 늦어도 자산 추이 차트를 유지하고 계좌와 
     const stockCd = new URL(r.request().url()).searchParams.get('codes');
     if (stockCd === 'MSFT') await waiting;
     const points = [0, 1, 2].map(i => ({
-      stockCd, date: new Date(Date.now() - (3 - i) * 86400000).toISOString().slice(0, 10),
+      stockCd, date: ['2026-12-22', '2026-12-23', '2026-12-24'][i],
       close: stockCd === 'MSFT' ? 100 - i : 100 + i,
     }));
     await r.fulfill({ json: { data: points } });
@@ -942,12 +943,13 @@ test('통화별 도넛은 보유 통화를 구분하고 긴 종목명을 카드 
 });
 for (const width of [1366, 390]) {
   test('카드별 브리핑 이동과 종료 ' + width, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
     const errors = await mockDashboard(page);
     await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
     await page.route('**/history/batch?*', route => {
       const codes = new URL(route.request().url()).searchParams.get('codes')!.split(',');
       const data = codes.flatMap(stockCd => [10, 1].map(n => ({
-        stockCd, date: new Date(Date.now() - n * 86400000).toISOString().slice(0, 10),
+        stockCd, date: n === 1 ? '2026-12-24' : '2026-12-15',
         close: stockCd === 'AMD' && n === 1 ? 130 : 100,
       })));
       return route.fulfill({ json: { data } });
@@ -1127,7 +1129,11 @@ for (const width of [320, 390, 1366]) {
 
 test('자산 요약 브리핑은 기간 내 매도만 집계하고 이전 매입 원가와 비용을 반영한다', async ({ page }) => {
   await mockDashboard(page);
-  const date = (days: number) => new Date(Date.now() + 9 * 3600000 - days * 86400000).toISOString().slice(0, 10);
+  await page.clock.setFixedTime(new Date('2026-12-25T03:00:00Z'));
+  const date = (days: number) => new Date(Date.UTC(2026, 11, 25 - days)).toISOString().slice(0, 10);
+  await page.route('**/history/batch?*', r => r.fulfill({ json: { data: [1,2].map(n => ({
+    stockCd: 'AAPL', date: date(n), close: 115,
+  })) } }));
   const buy = { stockCd: 'AAPL', currency: 'USD', transDt: date(60), transType: 'BUY', qty: 10, price: 100, transId: 1, fee: 2 };
   const transactions = [
     { ...buy, transId: 4, transDt: date(10), stockCd: 'AMD', transType: 'SELL', price: 90, fee: 0 },
@@ -1170,7 +1176,14 @@ test('자산 요약 브리핑은 기간 내 매도만 집계하고 이전 매입
 for (const reduced of [false, true]) {
   test('상승 브리핑 금액과 동작 줄이기 ' + reduced, async ({ page }) => {
     await mockDashboard(page);
-    await page.clock.setFixedTime(new Date(new Date().toISOString().slice(0, 10) + 'T03:00:00Z'));
+    await page.clock.setFixedTime(new Date('2026-12-27T03:00:00Z'));
+    await page.route('**/history/batch?*', route => {
+      const codes = new URL(route.request().url()).searchParams.get('codes')!.split(',');
+      const data = codes.flatMap(stockCd => [23,24,25,26].map(day => ({
+        stockCd, date: '2026-12-' + day, close: day === 23 ? 100 : day === 24 ? 110 : 999,
+      })));
+      return route.fulfill({ json: { data } });
+    });
     await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?tab=portfolio');
@@ -1178,7 +1191,9 @@ for (const reduced of [false, true]) {
     const path = page.locator('.balance-path');
     await expect(page.locator('.brief-insight')).toHaveAttribute('data-move', 'up');
     const counter = path.locator('b');
-    const end = ((119 + Math.sin(19) * 4) * 70).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+    await expect(page.locator('.brief-insight')).toContainText('12/24 변동');
+    await expect(page.locator('.brief-insight')).toContainText('+$700.00 (+10.00%)');
+    const end = '$7,700.00';
     if (reduced) {
       expect(await counter.textContent()).toBe(end);
       expect(await counter.evaluate(el => el.getAnimations().length)).toBe(0);
@@ -1191,6 +1206,7 @@ for (const reduced of [false, true]) {
 
 test('잔잔한 날에는 요약만 저장하고 종가 조회 실패를 구분한다', async ({ page }) => {
   await mockDashboard(page);
+  await page.clock.setFixedTime(new Date('2026-12-27T03:00:00Z'));
   const saved: string[][] = [];
   page.on('request', req => {
     if (req.method() === 'POST' && req.url().endsWith('/briefings'))
@@ -1201,7 +1217,7 @@ test('잔잔한 날에는 요약만 저장하고 종가 조회 실패를 구분�
     if (fail) return route.fulfill({ status: 500, json: {} });
     const codes = new URL(route.request().url()).searchParams.get('codes')!.split(',');
     const data = codes.flatMap(stockCd => [2, 1].map(n => ({
-      stockCd, date: new Date(Date.now() + (9 - 24 * n) * 3600000).toISOString().slice(0, 10), close: 100,
+      stockCd, date: n === 1 ? '2026-12-24' : '2026-12-23', close: 100,
     })));
     return route.fulfill({ json: { data } });
   });

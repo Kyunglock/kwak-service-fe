@@ -964,17 +964,35 @@ for (const width of [1366, 390]) {
       const spot = page.locator('.brief-spot');
       await expect(spot).toHaveAttribute('data-target', id);
       await page.waitForTimeout(300);
-      const focus = id === 'stocks' ? '[data-card="stocks"] [data-stock="AMD"]' : '[data-card="' + id + '"]';
-      const card = (await page.locator(focus).boundingBox())!;
-      const ring = (await spot.boundingBox())!;
+      const split = id === 'stocks' && width >= 1024;
       const panel = (await page.locator('.brief-panel').boundingBox())!;
-      if (width >= 1024) expect(panel.width).toBeGreaterThanOrEqual(470);
-      expect(Math.abs(card.y - ring.y)).toBeLessThan(5);
-      expect(ring.y).toBeGreaterThan(0);
-      // 보유 종목은 한 종목 행만 강조해 화면을 적게 차지한다.
-      if (id === 'stocks') expect(ring.height).toBeLessThan(80);
       expect(panel.y + panel.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-      expect(panel.x >= ring.x + ring.width || panel.x + panel.width <= ring.x || panel.y >= ring.y + ring.height).toBe(true);
+      if (split) {
+        await expect(spot).toBeHidden();
+        const list = page.locator('.holding-picker');
+        await expect(list.getByRole('button')).toHaveCount(7);
+        const left = (await list.boundingBox())!;
+        const right = (await page.locator('.brief-content').boundingBox())!;
+        expect(left.x + left.width).toBeLessThan(right.x);
+        await list.getByRole('button', { name: /JNJ/ }).click();
+        await expect(spot).toHaveAttribute('data-stock', 'JNJ');
+        await list.getByRole('button', { name: /AMD/ }).click();
+        await button('자동 재생 · 8초').click();
+        await expect(spot).toHaveAttribute('data-stock', 'GOOGL', {timeout: 10000});
+        await button('일시정지').click();
+        await list.getByRole('button', { name: /AMD/ }).click();
+      } else {
+        await expect(page.locator('.holding-picker')).toHaveCount(0);
+        const focus = id === 'stocks' ? '[data-card="stocks"] [data-stock="AMD"]' : '[data-card="' + id + '"]';
+        const card = (await page.locator(focus).boundingBox())!;
+        const ring = (await spot.boundingBox())!;
+        if (width >= 1024) expect(panel.width).toBeGreaterThanOrEqual(470);
+        expect(Math.abs(card.y - ring.y)).toBeLessThan(5);
+        expect(ring.y).toBeGreaterThan(0);
+        // 보유 종목은 한 종목 행만 강조해 화면을 적게 차지한다.
+        if (id === 'stocks') expect(ring.height).toBeLessThan(80);
+        expect(panel.x >= ring.x + ring.width || panel.x + panel.width <= ring.x || panel.y >= ring.y + ring.height).toBe(true);
+      }
       const insight = page.locator('.brief-insight');
       const expected = { summary: '기간 변동', trend: '평가액 변화', stockAllocation: 'AMD 비중 증가', stocks: '+30.00%' };
       await expect(insight).toContainText(expected[id as keyof typeof expected]);
@@ -982,6 +1000,12 @@ for (const width of [1366, 390]) {
       if (id === 'stocks') {
         await expect(spot).toHaveAttribute('data-stock', 'AMD');
         await expect(insight).toContainText('1/7 · AMD · 10주');
+        if (split) {
+          await expect(insight).toContainText('+$300.00');
+          await expect(page.locator('.holding-scroll button[aria-current]')).toContainText('+30.00%');
+          await expect(insight).not.toContainText(/비중|직전 거래일|현재 수량 기준/);
+          await expect(insight.locator('svg')).toHaveCount(0);
+        }
         await expect(news.locator('summary')).toContainText('AMD 뉴스 1건');
         if (width < 1024) await news.locator('summary').click();
         await expect(news.getByText('AMD 관련 기사')).toBeVisible();
@@ -1002,7 +1026,12 @@ for (const width of [1366, 390]) {
         await button('기간 설정').click();
         await button('7일').click();
         await expect(spot).toHaveAttribute('data-target', id);
-        await expect(insight).toContainText('비교 보류');
+        if (split) {
+          await expect(insight.locator('dd')).toHaveText(['—', '—']);
+          await expect(page.locator('.holding-scroll button[aria-current] .holding-amount small')).toHaveText('—');
+        } else {
+          await expect(insight).toContainText('비교 보류');
+        }
         await button('기간 설정').click();
         await button('30일').click();
         await expect(spot).toHaveAttribute('data-target', id);
@@ -1013,9 +1042,15 @@ for (const width of [1366, 390]) {
         for (const code of order.slice(1)) {
           await button('다음').click();
           await expect(spot).toHaveAttribute('data-stock', code);
-          const row = (await page.locator('[data-card="stocks"] [data-stock="' + code + '"]').boundingBox())!;
-          await page.waitForTimeout(100);
-          expect(Math.abs(row.y - (await spot.boundingBox())!.y)).toBeLessThan(5);
+          if (width >= 1024) {
+            const active = page.locator('.holding-scroll button[aria-current]');
+            await expect(active).toContainText(code);
+            await expect(active).toBeInViewport();
+          } else {
+            const row = (await page.locator('[data-card="stocks"] [data-stock="' + code + '"]').boundingBox())!;
+            await page.waitForTimeout(100);
+            expect(Math.abs(row.y - (await spot.boundingBox())!.y)).toBeLessThan(5);
+          }
           await expect(news).toHaveCount(code === 'JNJ' ? 1 : 0);
         }
         await button('이전 카드').click();

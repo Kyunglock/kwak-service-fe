@@ -1,7 +1,7 @@
 import { useLayoutEffect, type RefObject } from 'react';
 
 // selector picks a whole card ([data-card]) or one holding row inside it ([data-stock]).
-export function useCardSpotlight(grid: Element, selector: string,
+export function useCardSpotlight(grid: Element, selector: string | null,
   panel: RefObject<HTMLElement | null>, spot: RefObject<HTMLDivElement | null>) {
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -17,6 +17,7 @@ export function useCardSpotlight(grid: Element, selector: string,
   }, []);
 
   useLayoutEffect(() => {
+    if (!selector) return;
     const target = grid.querySelector<HTMLElement>(selector);
     const box = panel.current, ring = spot.current;
     if (!target || !box || !ring) return;
@@ -60,6 +61,7 @@ export function useCardSpotlight(grid: Element, selector: string,
     window.addEventListener('resize', place);
     return () => {
       observer.disconnect();
+      for (const key of ['maxWidth', 'maxHeight', 'left', 'top'] as const) box.style[key] = '';
       window.removeEventListener('resize', place);
     };
   }, [grid, selector, panel, spot]);

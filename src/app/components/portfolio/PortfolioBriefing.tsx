@@ -2,7 +2,7 @@ import { BalanceMotion } from './BalanceMotion';
 import { realizedProfit } from './periodProfit';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Newspaper, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Newspaper, Pause, Play, X } from 'lucide-react';
 import api from '@/app/utils/apiClient';
 import { useCurrency } from '@/app/contexts/CurrencyContext';
 import type { DividendHistoryRecord, PortfolioItemResponse, TransactionResponse } from '@/app/types';
@@ -34,7 +34,7 @@ type Props = {
   portfolioId: number;
   cards: { id: string; label: string }[];
   trend: { date: string; value: number }[];
-  rows: (PortfolioItemResponse & { weight: number; value: number; name: string })[];
+  rows: (PortfolioItemResponse & { weight: number; value: number; name: string; price?: number })[];
   trades: TransactionResponse[];
   byCode: Map<string, Point[]>;
   loadDividends: () => Promise<Dividends>;
@@ -185,7 +185,29 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const position = Math.max(0, exact >= 0 ? exact : steps.findIndex(s => s.id === selectedId));
   const current = steps[position];
   const step = cards.findIndex(c => c.id === current.id);
-  useCardSpotlight(grid, '[data-card="' + current.id + '"]' +
+  const split = desktop && current.code !== undefined;
+  const periodMoves = new Map(moves.map(move => [move.stockCd, move]));
+  const stock = split ? holdings[current.index!] : undefined;
+  const activeRow = useRef<HTMLButtonElement>(null);
+  const [playing, setPlaying] = useState(false);
+  useLayoutEffect(() => {
+    activeRow.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }, [split, current.code]);
+  const following = steps[position + 1];
+  const autoNext = following?.code ? keyOf(following) : null;
+  useEffect(() => {
+    if (!split || !autoNext) {
+      setPlaying(false);
+      return;
+    }
+    if (!playing) return;
+    const timer = window.setTimeout(() => {
+      if (dialog.current?.querySelector('dialog[open]') || document.hidden) setPlaying(false);
+      else selectCard(autoNext);
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [playing, split, autoNext, current.code, start, end]);
+  useCardSpotlight(grid, split ? null : '[data-card="' + current.id + '"]' +
     (current.code ? ' [data-stock="' + current.code.replace(/["\\]/g, '\\$&') + '"]' : ''), panel, spotlight);
   const needsPrices = rows.length > 0 && visible.some(c => !['history', 'dividends', 'monthlyDividends'].includes(c.id));
   const pending = (needsPrices && !pricesReady && !priceFailed) || (income && dividends === undefined);
@@ -324,7 +346,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
     return () => document.removeEventListener('keydown', navigate);
   });
 
-  return <dialog ref={dialog} onCancel={close} aria-labelledby="brief-title" className="brief-tour">
+  return <dialog ref={dialog} onCancel={close} aria-labelledby="brief-title" className="brief-tour" data-split={split || undefined}>
     <div className="brief-spot" ref={spotlight} aria-hidden="true" data-target={current.id} data-stock={current.code}/>
     <aside ref={panel} className="brief-panel bg-card text-foreground">
       <header className="flex items-center justify-between gap-2">
@@ -349,14 +371,37 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
           <span className="brief-step-name">{card.label}</span>
           <span className={'block h-1 rounded-full ' + (i === step ? 'bg-primary' : 'bg-border')}/>
         </button>)}</nav>
+      {stock && <section className="holding-picker" aria-label="보유 종목 목록">
+        <div className="holding-caption"><b>보유 종목 {holdings.length}</b><span>평가액 · 기간 수익률</span></div>
+        <div className="holding-scroll">
+          {holdings.map((item, index) => {
+            const active = item === stock;
+            const change = periodMoves.get(item.stockCd)?.change;
+            return <button key={item.stockCd} ref={active ? activeRow : undefined}
+              aria-current={active || undefined} onClick={() => selectCard('stocks:' + item.stockCd)}>
+              <span className="holding-rank">{index + 1}</span>
+              <span className="holding-name"><b>{item.name}</b><small>{item.stockCd} · {item.holdQty}주</small></span>
+              <span className="holding-amount">{item.price == null ? '—' : fmt(item.value)}
+                <small style={{color: change ? (change > 0 ? 'var(--up)' : 'var(--down)') : undefined}}>
+                  {change == null ? '—' : pct(change)}
+                </small>
+              </span>
+            </button>;
+          })}
+        </div>
+      </section>}
       <div className="brief-content min-h-0 overflow-y-auto overscroll-contain" key={keyOf(current)}>
         <div aria-live="polite" className="brief-insight" data-move={focus.balance && focus.direction ? (focus.direction > 0 ? 'up' : 'down') : undefined}>
-          <p className="text-sm font-medium text-muted-foreground">{focus.title}</p>
-          {focus.balance && <BalanceMotion key={start + end} {...focus.balance} fmt={fmt} />}
-          <strong style={{color: focus.direction ? (focus.direction > 0 ? 'var(--up)' : 'var(--down)') : undefined}}>
-            {focus.value}
-          </strong>
-          {focus.detail && <p className="text-sm">{focus.detail}</p>}
+          {stock ? <StockHeading item={stock} index={current.index!} count={holdings.length}
+            fmt={fmt} pct={pct} move={periodMoves.get(stock.stockCd)} price={stock.price == null ? '—' : fmt(convert(stock.price, stock.currency))} />
+            : <>
+              <p className="text-sm font-medium text-muted-foreground">{focus.title}</p>
+              {focus.balance && <BalanceMotion key={start + end} {...focus.balance} fmt={fmt} />}
+              <strong style={{color: focus.direction ? (focus.direction > 0 ? 'var(--up)' : 'var(--down)') : undefined}}>
+                {focus.value}
+              </strong>
+              {focus.detail && <p className="text-sm">{focus.detail}</p>}
+            </>}
           {showProfit(current.id) && (
             <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-border pt-2 text-sm">
               <span>기간 실현손익</span>
@@ -382,6 +427,14 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
             '자료 조회 중…'}
         </div>
         <div className="flex items-center gap-2 text-sm">
+          {stock && holdings.length > 1 && <button className="holding-play" aria-pressed={playing}
+            onClick={() => {
+              if (!autoNext) selectCard('stocks:' + holdings[0].stockCd);
+              setPlaying(!playing);
+            }}>
+            {playing ? <Pause size={18}/> : <Play size={18}/>}
+            {playing ? '일시정지' : '자동 재생 · 8초'}
+          </button>}
           {steps.length > 1 && <button aria-label="이전 카드" disabled={!position} onClick={() => go(position - 1)}
             className="rounded-lg border border-border p-2 disabled:opacity-30"><ChevronLeft size={16}/></button>}
           <button onClick={() => lastStep ? close() : go(position + 1)}
@@ -393,6 +446,28 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
       </footer>
     </aside>
   </dialog>;
+}
+
+function StockHeading({ item, index, count, fmt, pct, move, price }: {
+  item: Props['rows'][number]; index: number; count: number;
+  fmt: Props['fmt']; pct: (value: number) => string; price: string;
+  move?: { change: number; impact: number };
+}) {
+  const color = move?.change ? (move.change > 0 ? 'var(--up)' : 'var(--down)') : undefined;
+  return <>
+    <h3>{item.name}</h3>
+    <p>{index + 1}/{count} · {item.stockCd} · {item.holdQty}주 · 현재가 {price}</p>
+    <dl className="holding-return">
+      <div>
+        <dt>기간 평가손익</dt>
+        <dd style={{ color }}>{move ? (move.impact > 0 ? '+' : '') + fmt(move.impact) : '—'}</dd>
+      </div>
+      <div>
+        <dt>기간 수익률</dt>
+        <dd style={{ color }}>{move ? pct(move.change) : '—'}</dd>
+      </div>
+    </dl>
+  </>;
 }
 
 function CatalystList({ items, state }: { items: Catalyst[]; state: string }) {

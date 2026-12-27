@@ -49,6 +49,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
     select(code);
     setDetail(true);
   }
+  const [briefRange, setBriefRange] = useState<{start:string; end:string; days:number} | null>(null);
   const [months, setMonths] = useState(3);
   const [detailMonths, setDetailMonths] = useState(1);
   const [sort, setSort] = useState<{ key: 'value' | 'pct' | 'weight'; dir: number }>({
@@ -173,7 +174,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
   );
   return (
     <PortfolioGrid renderBriefing={cards => <PortfolioBriefing key={portfolioId} portfolioId={portfolioId}
-      pricesReady={!!history && !history.failed} cards={cards} trend={trend} rows={rows} trades={trades} byCode={byCode}
+      setRange={setBriefRange} pricesReady={!!history && !history.failed} cards={cards} trend={trend} rows={rows} trades={trades} byCode={byCode}
       loadDividends={loadDividends} status={status} fmt={fmt} />} portfolioId={portfolioId} onAddClick={onAddClick}>
       <div className="desk-panel totals">
         {[
@@ -200,9 +201,9 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
           <h3>
             자산 추이 <small>종가 기준</small>
           </h3>
-          {period(months, setMonths)}
+          {briefRange ? <small>최근 {briefRange.days}일</small> : period(months, setMonths)}
         </div>
-        <div className="min-h-0 flex-1">{chart(trend.filter(point => point.date >= start))}</div>
+        <div className="min-h-0 flex-1">{chart(trend.filter(point => briefRange ? point.date >= briefRange.start && point.date <= briefRange.end : point.date >= start))}</div>
       </section>
       <AllocationDonut holdings={holdings} format={fmt} />
       <section className="desk-panel">
@@ -217,7 +218,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
                 <th>수량</th>
                 <th>평균단가</th>
                 <th>현재가</th>
-                <th>30일 추이</th>
+                <th>{briefRange?.days ?? 30}일 추이</th>
                 {(['value', 'pct', 'weight'] as const).map((key, i) => (
                   <th key={key}>
                     <button onClick={() => setSort({ key, dir: key === sort.key ? -sort.dir : -1 })}>
@@ -247,7 +248,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
                   <td>
                     <Spark
                       values={(byCode.get(p.stockCd) || [])
-                        .filter((x) => x.date >= monthly)
+                        .filter((x) => x.date >= (briefRange?.start ?? monthly) && (!briefRange || x.date <= briefRange.end))
                         .map((x) => x.close)}
                     />
                   </td>
@@ -272,14 +273,14 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
       </section>
       <section className="desk-panel tx">
         <div className="desk-tabs mb-3">
-          <button aria-pressed={!detail || !item} onClick={() => setDetail(false)}>
+          <button aria-pressed={!!briefRange || !detail || !item} onClick={() => setDetail(false)}>
             매매 내역
           </button>
-          <button aria-pressed={detail && !!item} onClick={() => showDetail(item?.stockCd ?? rows[0].stockCd)}>
+          <button aria-pressed={!briefRange && detail && !!item} onClick={() => showDetail(item?.stockCd ?? rows[0].stockCd)}>
             종목 상세
           </button>
         </div>
-        {detail && item ? (
+        {!briefRange && detail && item ? (
           <>
             <h3>
               {item.name}{' '}
@@ -299,13 +300,13 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
           </>
         ) : (
           <>
-            {item && (
+            {!briefRange && item && (
               <div className="mb-3 flex items-center justify-between gap-2 text-sm">
                 <strong>{item.name} 매매 내역</strong>
                 <button className="text-primary" onClick={() => select('')}>전체 내역 보기</button>
               </div>
             )}
-            {children(item ? transactions.filter(tx => tx.stockCd === item.stockCd) : transactions)}
+            {children(briefRange ? transactions.filter(tx => tx.transDt.slice(0,10) >= briefRange.start && tx.transDt.slice(0,10) <= briefRange.end) : item ? transactions.filter(tx => tx.stockCd === item.stockCd) : transactions)}
           </>
         )}
       </section>

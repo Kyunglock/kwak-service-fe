@@ -1,14 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Newspaper, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Newspaper, X } from 'lucide-react';
 import api from '@/app/utils/apiClient';
 import { useCurrency } from '@/app/contexts/CurrencyContext';
 import type { DividendHistoryRecord, PortfolioItemResponse, TransactionResponse } from '@/app/types';
 import type { Point } from './portfolioPriceHistory';
 
-type Dividends = Record<string, DividendHistoryRecord[]>;
 import { BriefingBody, SaveBriefing, type Article } from './BriefingHistory';
+import './briefingTour.css';
+import { useCardSpotlight } from './useCardSpotlight';
+
+type Dividends = Record<string, DividendHistoryRecord[]>;
 type Props = {
+  setRange: (range: {start:string; end:string; days:number} | null) => void;
   pricesReady: boolean;
   portfolioId: number;
   cards: { id: string; label: string }[];
@@ -22,17 +26,18 @@ type Props = {
 };
 
 export function PortfolioBriefing(props: Props) {
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return <>
-    <button onClick={() => setOpen(true)} aria-haspopup="dialog"
+    <button ref={trigger} disabled={!props.cards.length} title={props.cards.length ? undefined : "배치 편집에서 카드를 추가하세요"} onClick={() => setOpen(true)} aria-haspopup="dialog"
       className="flex h-9 items-center gap-1 rounded-lg bg-accent px-2 text-xs font-semibold text-primary hover:underline sm:px-3 sm:text-sm">
       <Newspaper size={15} className="max-[400px]:hidden" />브리핑
     </button>
-    {open && createPortal(<Report {...props} close={() => setOpen(false)} />, document.body)}
+    {open && createPortal(<Report {...props} grid={trigger.current!.closest('.holdings')!} close={() => setOpen(false)} />, document.body)}
   </>;
 }
 
-function Report({ pricesReady, portfolioId, cards, trend, rows, trades, byCode, loadDividends, status, fmt, close }: Props & { close: () => void }) {
+function Report({ grid, setRange, pricesReady, portfolioId, cards, trend, rows, trades, byCode, loadDividends, status, fmt, close }: Props & { grid: Element; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { convert } = useCurrency();
   const [days, setDays] = useState(7);
@@ -44,11 +49,20 @@ function Report({ pricesReady, portfolioId, cards, trend, rows, trades, byCode, 
   const start = ago(days - 1), end = ago(0);
   const income = cards.some(c => c.id === 'dividends' || c.id === 'monthlyDividends');
 
-  useEffect(() => {
+  const [step, setStep] = useState(0);
+  const current = cards[step];
+  const panel = useRef<HTMLElement>(null);
+  const spotlight = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    setRange({ start, end, days });
+    return () => setRange(null);
+  }, [setRange, start, end, days]);
+  useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
     return () => el.close();
   }, []);
+  useCardSpotlight(grid, current.id, panel, spotlight);
   useEffect(() => {
     if (!income) return;
     let active = true;
@@ -122,22 +136,59 @@ function Report({ pricesReady, portfolioId, cards, trend, rows, trades, byCode, 
   const needsPrices = cards.some(c => ['summary', 'stocks', 'trend'].includes(c.id));
   const ready = (!needsPrices || pricesReady) && (!income || dividends);
 
-  return <dialog ref={dialog} onCancel={close} aria-labelledby="brief-title"
-    className="m-auto w-[min(94vw,34rem)] max-h-[88dvh] rounded-2xl bg-card text-foreground shadow-xl backdrop:bg-black/50">
-    <header className="sticky top-0 border-b border-border bg-card p-5">
-      <div className="flex items-center justify-between">
-        <h2 id="brief-title" className="text-lg font-bold">포트폴리오 브리핑</h2>
-        <button aria-label="닫기" onClick={close} className="p-2"><X size={18}/></button>
+  const lastStep = step === cards.length - 1;
+  const section = sections[step];
+  useEffect(() => {
+    const navigate = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowRight') setStep(i => Math.min(i + 1, cards.length - 1));
+      if (event.key === 'ArrowLeft') setStep(i => Math.max(i - 1, 0));
+    };
+    document.addEventListener('keydown', navigate);
+    return () => document.removeEventListener('keydown', navigate);
+  }, [cards.length]);
+
+  return <dialog ref={dialog} onCancel={close} aria-labelledby="brief-title" className="brief-tour">
+    <div className="brief-spot" ref={spotlight} aria-hidden="true" data-target={current.id}/>
+    <aside ref={panel} className="brief-panel bg-card text-foreground">
+      <header className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-primary">브리핑 {step + 1} / {cards.length}</span>
+        <div className="flex gap-1">{[7,30,90].map(n =>
+          <button key={n} aria-pressed={days === n} onClick={() => {
+            if (days !== n) { setNews(undefined); setDays(n); }
+          }} className="rounded-md bg-muted px-2 py-1.5 text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground">{n}일</button>)}</div>
+        <button aria-label="브리핑 닫기" onClick={close} className="p-1"><X size={18}/></button>
+      </header>
+      <nav aria-label="브리핑 카드" className="flex gap-1">{cards.map((card,i) =>
+        <button key={card.id} aria-label={card.label} title={card.label} aria-current={i === step ? 'step' : undefined}
+          className="flex-1 py-2" onClick={() => setStep(i)}>
+          <span className={'block h-1 rounded-full ' + (i === step ? 'bg-primary' : 'bg-border')}/>
+        </button>)}</nav>
+      <div className="min-h-0 overflow-y-auto overscroll-contain" key={current.id}>
+        <div aria-live="polite">
+          <h2 id="brief-title" className="text-lg font-bold">{section.label}</h2>
+          <p className="mt-1 text-sm leading-relaxed">{section.text}</p>
+          {section.note && <p className="text-xs text-muted-foreground">{section.note}</p>}
+        </div>
+        <details className="mt-2 text-xs">
+          <summary className="cursor-pointer font-medium text-primary">관련 뉴스 {news ? news.length + '건' : ''}</summary>
+          <BriefingBody sections={[]} news={news} retry={() => setRetry(n => n+1)} newsOnly />
+        </details>
       </div>
-      <div className="my-2 flex gap-2">{[7,30,90].map(n =>
-        <button key={n} aria-pressed={days === n} onClick={() => days !== n && (setNews(undefined), setDays(n))}
-          className="flex-1 rounded-lg bg-muted py-2 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground">최근 {n}일</button>)}</div>
-      <p className="text-xs text-muted-foreground">{start} ~ {end} · 기간 내 첫 종가와 마지막 종가 비교</p>
-      <div className="mt-2 text-xs text-muted-foreground">
-        {ready && news !== undefined ? <SaveBriefing portfolioId={portfolioId} snapshot={{start, end, sections, news}} /> :
-          '자료 조회 완료 후 자동 저장됩니다.'}
-      </div>
-    </header>
-    <BriefingBody sections={sections} news={news} retry={() => setRetry(n => n+1)} />
+      <footer className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
+        <div className="text-xs text-muted-foreground">
+          <p title={start + ' ~ ' + end}>{start.slice(5)} ~ {end.slice(5)}</p>
+          {ready && news !== undefined ? <SaveBriefing portfolioId={portfolioId} snapshot={{start, end, sections, news}} /> :
+            '자료 조회 중…'}
+        </div>
+        <div className="flex items-center gap-2 text-sm">
+          <button aria-label="이전 카드" disabled={!step} onClick={() => setStep(step - 1)}
+            className="rounded-lg border border-border p-2 disabled:opacity-30"><ChevronLeft size={16}/></button>
+          <button onClick={() => lastStep ? close() : setStep(step + 1)}
+            className="flex items-center gap-1 rounded-lg bg-primary px-3 py-2 font-semibold text-primary-foreground">
+            {lastStep ? '완료' : <>다음 <ChevronRight size={16}/></>}
+          </button>
+        </div>
+      </footer>
+    </aside>
   </dialog>;
 }

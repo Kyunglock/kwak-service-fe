@@ -935,3 +935,55 @@ test('통화별 도넛은 보유 통화를 구분하고 긴 종목명을 카드 
   await expect(card.locator('.allocation-legend button')).toHaveCount(2);
   expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
 });
+for (const width of [1366, 390]) {
+  test('카드별 브리핑 이동과 종료 ' + width, async ({ page }) => {
+    const errors = await mockDashboard(page);
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
+    await page.goto('/?tab=portfolio');
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await button('브리핑').click();
+    await button('30일').click();
+    for (const id of ['summary','trend','allocation','stocks','history']) {
+      const spot = page.locator('.brief-spot');
+      await expect(spot).toHaveAttribute('data-target', id);
+      await page.waitForTimeout(300);
+      const card = (await page.locator('[data-card="' + id + '"]').boundingBox())!;
+      const ring = (await spot.boundingBox())!;
+      const panel = (await page.locator('.brief-panel').boundingBox())!;
+      expect(Math.abs(card.y - ring.y)).toBeLessThan(5);
+      expect(ring.y).toBeGreaterThan(0);
+      expect(panel.y + panel.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+      expect(panel.x >= ring.x + ring.width || panel.x + panel.width <= ring.x || panel.y >= ring.y + ring.height).toBe(true);
+      if (id === 'trend') {
+        await expect(page.locator('.trend-card')).toContainText('최근 30일');
+        await expect(page.locator('.brief-spot')).toBeVisible();
+        await button('이전 카드').click();
+        await expect(spot).toHaveAttribute('data-target','summary');
+        await page.keyboard.press('ArrowRight');
+        await expect(spot).toHaveAttribute('data-target','trend');
+      }
+      await button(id === 'history' ? '완료' : '다음').click();
+    }
+    await expect(page.locator('.brief-tour')).toHaveCount(0);
+    await expect(page.locator('.trend-card')).not.toContainText('최근 30일');
+    expect(errors).toEqual([]);
+  });
+}
+
+test('브리핑은 저장된 배치 순서와 숨김 설정을 따른다', async ({ page }) => {
+  const cards = ['allocation', 'summary', 'stocks', 'trend', 'history'].map((i, index) => ({
+    i, x: 0, y: index * 10, w: 12, h: 10, hidden: index >= 2,
+  }));
+  await mockDashboard(page, { layout: { cols: 12, cards } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?tab=portfolio');
+  await page.getByRole('button', { name: '브리핑', exact: true }).click();
+  const spot = page.locator('.brief-spot');
+  await expect(spot).toHaveAttribute('data-target', 'allocation');
+  await expect(page.locator('.brief-panel nav button')).toHaveCount(2);
+  await page.getByRole('button', { name: '다음', exact: true }).click();
+  await expect(spot).toHaveAttribute('data-target', 'summary');
+  await page.keyboard.press('Escape');
+  await expect(spot).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '브리핑', exact: true })).toBeInViewport();
+});

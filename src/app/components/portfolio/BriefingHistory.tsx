@@ -9,11 +9,12 @@ type Snapshot = { start: string; end: string; sections: Section[]; news: Article
 type Entry = { id: number; savedAt: string; snapshot: Snapshot };
 const endpoint = (id: number) => '/api/v1/portfolios/' + id + '/briefings';
 
-export function BriefingBody({ sections, news, retry }: {
+export function BriefingBody({ sections, news, retry, newsOnly }: {
+  newsOnly?: boolean;
   sections: Section[]; news?: Article[] | null; retry?: () => void;
 }) {
   return <div className="space-y-4 p-5 text-sm leading-relaxed" aria-live="polite">
-    {!sections.length && <p>표시된 카드가 없습니다.</p>}
+    {!newsOnly && !sections.length && <p>표시된 카드가 없습니다.</p>}
     {sections.map((c,i) => <section key={i} className={i === 0 ? 'rounded-xl bg-accent p-4' : ''}>
       <h3 className="mb-1 text-xs font-semibold text-primary">{c.label}</h3>{c.text}
       {c.note && <p className="text-xs text-muted-foreground">{c.note}</p>}

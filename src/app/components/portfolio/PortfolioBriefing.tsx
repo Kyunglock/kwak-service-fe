@@ -2,14 +2,14 @@ import { BalanceMotion } from './BalanceMotion';
 import { realizedProfit } from './periodProfit';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Newspaper, Pause, Play, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Newspaper, X } from 'lucide-react';
 import api from '@/app/utils/apiClient';
 import { useCurrency } from '@/app/contexts/CurrencyContext';
 import type { DividendHistoryRecord, PortfolioItemResponse, TransactionResponse } from '@/app/types';
 import { largestWeightChange, thresholds } from './briefingChanges';
 import type { Point } from './portfolioPriceHistory';
 
-import { BriefingBody, SaveBriefing, type Article } from './BriefingHistory';
+import { SaveBriefing, type Article } from './BriefingHistory';
 import './briefingTour.css';
 import { BriefingPeriod } from './BriefingPeriod';
 import { comparisonPoints, dateRange, previousSession, previousUsDay, shiftDate, todayKst, type BriefRange } from './briefingDates';
@@ -34,7 +34,7 @@ type Props = {
   portfolioId: number;
   cards: { id: string; label: string }[];
   trend: { date: string; value: number }[];
-  rows: (PortfolioItemResponse & { weight: number; value: number; name: string; price?: number })[];
+  rows: (PortfolioItemResponse & { weight: number; value: number; cost: number; pct: number; name: string; price?: number })[];
   trades: TransactionResponse[];
   byCode: Map<string, Point[]>;
   loadDividends: () => Promise<Dividends>;
@@ -70,7 +70,6 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const resolvingSession = !customRange && !pricesReady && !priceFailed;
   const { start, end, days } = range;
   const [articles, setArticles] = useState<Article[] | null>();
-  const [retry, setRetry] = useState(0);
   const [dividends, setDividends] = useState<Dividends | null>();
   const [catalysts, setCatalysts] = useState<Catalyst[] | null>();
   const income = visible.some(c => c.id === 'dividends' || c.id === 'monthlyDividends');
@@ -113,7 +112,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
         if (!controller.signal.aborted) setArticles(data.data.sort((a,b) => b.date.localeCompare(a.date)).slice(0,6));
       }).catch(() => { if (!controller.signal.aborted) setArticles(null); });
     return () => controller.abort();
-  }, [portfolioId, start, end, retry, resolvingSession]);
+  }, [portfolioId, start, end, resolvingSession]);
 
   useEffect(() => {
     if (resolvingSession) return;
@@ -187,26 +186,11 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const step = cards.findIndex(c => c.id === current.id);
   const split = desktop && current.code !== undefined;
   const periodMoves = new Map(moves.map(move => [move.stockCd, move]));
-  const stock = split ? holdings[current.index!] : undefined;
+  const stock = current.index == null ? undefined : holdings[current.index];
   const activeRow = useRef<HTMLButtonElement>(null);
-  const [playing, setPlaying] = useState(false);
   useLayoutEffect(() => {
     activeRow.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
   }, [split, current.code]);
-  const following = steps[position + 1];
-  const autoNext = following?.code ? keyOf(following) : null;
-  useEffect(() => {
-    if (!split || !autoNext) {
-      setPlaying(false);
-      return;
-    }
-    if (!playing) return;
-    const timer = window.setTimeout(() => {
-      if (dialog.current?.querySelector('dialog[open]') || document.hidden) setPlaying(false);
-      else selectCard(autoNext);
-    }, 8000);
-    return () => window.clearTimeout(timer);
-  }, [playing, split, autoNext, current.code, start, end]);
   useCardSpotlight(grid, split ? null : '[data-card="' + current.id + '"]' +
     (current.code ? ' [data-stock="' + current.code.replace(/["\\]/g, '\\$&') + '"]' : ''), panel, spotlight);
   const needsPrices = rows.length > 0 && visible.some(c => !['history', 'dividends', 'monthlyDividends'].includes(c.id));
@@ -310,17 +294,6 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   }
 
   const insights = cards.map(c => insight(c.id));
-  function stockInsight(code: string): Insight {
-    const item = rows.find(r => r.stockCd === code)!;
-    const move = moves.find(r => r.stockCd === code);
-    const signed = (amount: number) => (amount > 0 ? '+' : '') + fmt(amount);
-    return {
-      title: (current.index ?? 0) + 1 + '/' + holdings.length + ' · ' + item.name + ' · ' + item.holdQty + '주 · 비중 ' + item.weight.toFixed(1) + '%',
-      value: move ? pct(move.change) : '종가 비교 보류', direction: move?.change,
-      detail: move ? (days === 1 ? '직전 거래일 대비' : days + '일간') + ' · 현재 수량 기준 ' + signed(move.impact)
-        : days === 1 && pricesReady ? '선택일 또는 직전 거래일의 종가가 없습니다.' : status,
-    };
-  }
   const realized = activity.some(t => t.transType === 'SELL') ? realizedProfit(trades, range, convert) : 0;
   const realizedText = realized === null ? '산출 불가' : (realized > 0 ? '+' : '') + fmt(realized);
   const showProfit = (id: string) => id === (cards.some(c => c.id === 'summary') ? 'summary' : 'history');
@@ -331,7 +304,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
       ...catalystsOf(c.id).map(n => (n.type === 'POSITIVE' ? '호재 ' : '악재 ') + (n.name ?? n.ticker) + ': ' + n.title),
     ].filter(Boolean).join(' · '),
   }));
-  const focus = current.code ? stockInsight(current.code) : insights[step];
+  const focus = insights[step];
   const go = (i: number) => selectCard(keyOf(steps[i]));
   const lastStep = position === steps.length - 1;
   const next = steps[position + 1];
@@ -371,12 +344,12 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
           <span className="brief-step-name">{card.label}</span>
           <span className={'block h-1 rounded-full ' + (i === step ? 'bg-primary' : 'bg-border')}/>
         </button>)}</nav>
-      {stock && <section className="holding-picker" aria-label="보유 종목 목록">
-        <div className="holding-caption"><b>보유 종목 {holdings.length}</b><span>평가액 · 기간 수익률</span></div>
+      {split && stock && <section className="holding-picker" aria-label="보유 종목 목록">
+        <div className="holding-caption"><b>보유 종목 {holdings.length}</b><span>평가액 · 누적 수익률</span></div>
         <div className="holding-scroll">
           {holdings.map((item, index) => {
             const active = item === stock;
-            const change = periodMoves.get(item.stockCd)?.change;
+            const change = item.price != null && item.cost > 0 ? item.pct : undefined;
             return <button key={item.stockCd} ref={active ? activeRow : undefined}
               aria-current={active || undefined} onClick={() => selectCard('stocks:' + item.stockCd)}>
               <span className="holding-rank">{index + 1}</span>
@@ -392,8 +365,8 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
       </section>}
       <div className="brief-content min-h-0 overflow-y-auto overscroll-contain" key={keyOf(current)}>
         <div aria-live="polite" className="brief-insight" data-move={focus.balance && focus.direction ? (focus.direction > 0 ? 'up' : 'down') : undefined}>
-          {stock ? <StockHeading item={stock} index={current.index!} count={holdings.length}
-            fmt={fmt} pct={pct} move={periodMoves.get(stock.stockCd)} price={stock.price == null ? '—' : fmt(convert(stock.price, stock.currency))} />
+          {stock ? <StockHeading item={stock}
+            fmt={fmt} pct={pct} move={periodMoves.get(stock.stockCd)} />
             : <>
               <p className="text-sm font-medium text-muted-foreground">{focus.title}</p>
               {focus.balance && <BalanceMotion key={start + end} {...focus.balance} fmt={fmt} />}
@@ -409,16 +382,9 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
             </div>
           )}
         </div>
-        {current.code && <CatalystList items={heldCatalysts.filter(c => c.ticker === current.code)}
+        {current.code && <CatalystList layout={split ? "columns" : "accordion"} items={heldCatalysts.filter(c => c.ticker === current.code)}
           state={catalysts === undefined ? '호재·악재 조회 중…' : catalysts === null ? '호재·악재 조회 실패' : '저장된 호재·악재가 없습니다.'} />}
         {current.id === 'stockDetail' && detailCatalysts.length > 0 && <CatalystList items={detailCatalysts} state="" />}
-        {current.code && articles?.some(a => a.ticker === current.code) !== false && <details open={desktop} className="mt-2 text-sm">
-          <summary className="cursor-pointer font-semibold text-primary">
-            {current.name} 뉴스 {articles ? articles.filter(a => a.ticker === current.code).length + '건' : articles === null ? '· 조회 실패' : '조회 중…'}
-          </summary>
-          <BriefingBody sections={[]} news={articles?.filter(a => a.ticker === current.code) ?? articles}
-            retry={() => setRetry(n => n+1)} newsOnly />
-        </details>}
       </div>
       <footer className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
         <div className="text-xs text-muted-foreground">
@@ -427,14 +393,6 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
             '자료 조회 중…'}
         </div>
         <div className="flex items-center gap-2 text-sm">
-          {stock && holdings.length > 1 && <button className="holding-play" aria-pressed={playing}
-            onClick={() => {
-              if (!autoNext) selectCard('stocks:' + holdings[0].stockCd);
-              setPlaying(!playing);
-            }}>
-            {playing ? <Pause size={18}/> : <Play size={18}/>}
-            {playing ? '일시정지' : '자동 재생 · 8초'}
-          </button>}
           {steps.length > 1 && <button aria-label="이전 카드" disabled={!position} onClick={() => go(position - 1)}
             className="rounded-lg border border-border p-2 disabled:opacity-30"><ChevronLeft size={16}/></button>}
           <button onClick={() => lastStep ? close() : go(position + 1)}
@@ -448,15 +406,14 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   </dialog>;
 }
 
-function StockHeading({ item, index, count, fmt, pct, move, price }: {
-  item: Props['rows'][number]; index: number; count: number;
-  fmt: Props['fmt']; pct: (value: number) => string; price: string;
+function StockHeading({ item, fmt, pct, move }: {
+  item: Props['rows'][number];
+  fmt: Props['fmt']; pct: (value: number) => string;
   move?: { change: number; impact: number };
 }) {
   const color = move?.change ? (move.change > 0 ? 'var(--up)' : 'var(--down)') : undefined;
   return <>
     <h3>{item.name}</h3>
-    <p>{index + 1}/{count} · {item.stockCd} · {item.holdQty}주 · 현재가 {price}</p>
     <dl className="holding-return">
       <div>
         <dt>기간 평가손익</dt>
@@ -470,13 +427,49 @@ function StockHeading({ item, index, count, fmt, pct, move, price }: {
   </>;
 }
 
-function CatalystList({ items, state }: { items: Catalyst[]; state: string }) {
+function CatalystList({ items, state, layout }: { items: Catalyst[]; state: string; layout?: 'columns' | 'accordion' }) {
   const strength = ['', '낮음', '보통', '높음'];
   if (!items.length) return state ? <p className="mt-2 text-xs text-muted-foreground">{state}</p> : null;
+  const sorted = [...items].sort((a, b) => b.impact - a.impact);
+  if (layout === 'accordion') {
+    const first = sorted.findIndex(c => c.detail);
+    return <section aria-label="호재·악재" className="holding-issues">
+      <h4>주요 이슈 {items.length}건</h4>
+      <div className="issue-box">
+        {sorted.map((c, i) => {
+          const positive = c.type === 'POSITIVE';
+          const title = <>
+            <span className="issue-tag" data-type={c.type}>{positive ? '호재' : '악재'}</span>
+            <b>{c.title}</b><small>영향 {strength[c.impact] ?? '보통'}</small>
+          </>;
+          return c.detail ? <details key={i} open={i === first}>
+            <summary>{title}</summary>
+            <p>{c.detail}</p>
+          </details> : <div className="issue-title" key={i}>{title}</div>;
+        })}
+      </div>
+    </section>;
+  }
   const groups = [['POSITIVE', '호재', 'var(--up)'], ['NEGATIVE', '악재', 'var(--down)']] as const;
+  if (layout === 'columns') return <section aria-label="호재·악재" className="holding-issues">
+    <h4>호재와 악재</h4>
+    <div className="issue-columns">
+      {groups.map(([type, label]) => {
+        const list = sorted.filter(c => c.type === type);
+        if (!list.length) return null;
+        return <section className="issue-box" data-type={type} key={type}>
+          <h5>{label} {list.length}건</h5>
+          {list.map((c, i) => <article key={i}>
+            <div className="issue-title"><b>{c.title}</b><small>영향 {strength[c.impact] ?? '보통'}</small></div>
+            {c.detail && <p>{c.detail}</p>}
+          </article>)}
+        </section>;
+      })}
+    </div>
+  </section>;
   return <div aria-label="호재·악재" className="mt-2 space-y-2 border-t border-border pt-2 text-sm">
     {groups.map(([type, label, color]) => {
-      const list = items.filter(c => c.type === type).sort((a, b) => b.impact - a.impact);
+      const list = sorted.filter(c => c.type === type);
       if (!list.length) return null;
       return <section key={type} className="catalyst-group">
         <h4 style={{ color }}>{label} {list.length}건</h4>

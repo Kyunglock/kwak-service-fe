@@ -977,10 +977,7 @@ for (const width of [1366, 390]) {
         await list.getByRole('button', { name: /JNJ/ }).click();
         await expect(spot).toHaveAttribute('data-stock', 'JNJ');
         await list.getByRole('button', { name: /AMD/ }).click();
-        await button('자동 재생 · 8초').click();
-        await expect(spot).toHaveAttribute('data-stock', 'GOOGL', {timeout: 10000});
-        await button('일시정지').click();
-        await list.getByRole('button', { name: /AMD/ }).click();
+        await expect(button('자동 재생 · 8초')).toHaveCount(0);
       } else {
         await expect(page.locator('.holding-picker')).toHaveCount(0);
         const focus = id === 'stocks' ? '[data-card="stocks"] [data-stock="AMD"]' : '[data-card="' + id + '"]';
@@ -999,17 +996,16 @@ for (const width of [1366, 390]) {
       const news = page.locator('.brief-panel details');
       if (id === 'stocks') {
         await expect(spot).toHaveAttribute('data-stock', 'AMD');
-        await expect(insight).toContainText('1/7 · AMD · 10주');
+        await expect(insight).toContainText('AMD');
+        await expect(insight).not.toContainText(/1\/7|10주|현재가/);
+        await expect(insight).toContainText('기간 평가손익');
         if (split) {
           await expect(insight).toContainText('+$300.00');
-          await expect(page.locator('.holding-scroll button[aria-current]')).toContainText('+30.00%');
+          await expect(page.locator('.holding-scroll button[aria-current]')).toContainText('+32.50%');
           await expect(insight).not.toContainText(/비중|직전 거래일|현재 수량 기준/);
           await expect(insight.locator('svg')).toHaveCount(0);
         }
-        await expect(news.locator('summary')).toContainText('AMD 뉴스 1건');
-        if (width < 1024) await news.locator('summary').click();
-        await expect(news.getByText('AMD 관련 기사')).toBeVisible();
-        await expect(news.getByText('JNJ 관련 기사')).toHaveCount(0);
+        await expect(news).toHaveCount(0);
         await expect(page.getByText('저장된 호재·악재가 없습니다.')).toBeVisible();
       } else {
         await expect(news).toHaveCount(0);
@@ -1028,7 +1024,9 @@ for (const width of [1366, 390]) {
         await expect(spot).toHaveAttribute('data-target', id);
         if (split) {
           await expect(insight.locator('dd')).toHaveText(['—', '—']);
-          await expect(page.locator('.holding-scroll button[aria-current] .holding-amount small')).toHaveText('—');
+          await expect(page.locator('.holding-scroll button[aria-current] .holding-amount small')).toHaveText('+32.50%');
+        } else if (id === 'stocks') {
+          await expect(insight.locator('dd')).toHaveText(['—', '—']);
         } else {
           await expect(insight).toContainText('비교 보류');
         }
@@ -1051,7 +1049,7 @@ for (const width of [1366, 390]) {
             await page.waitForTimeout(100);
             expect(Math.abs(row.y - (await spot.boundingBox())!.y)).toBeLessThan(5);
           }
-          await expect(news).toHaveCount(code === 'JNJ' ? 1 : 0);
+          await expect(news).toHaveCount(0);
         }
         await button('이전 카드').click();
         await expect(spot).toHaveAttribute('data-stock', 'NVDA');
@@ -1312,6 +1310,7 @@ test('보유 종목 호재·악재가 있으면 등락이 없어도 브리핑하
     if (fail) return route.fulfill({ status: 500, json: {} });
     return route.fulfill({ json: { data: [
       { ticker: 'AMD', name: 'AMD', type: 'POSITIVE', title: '데이터센터 매출 급증', detail: '분기 매출이 예상치를 넘었다.', impact: 3 },
+      { ticker: 'AMD', name: 'AMD', type: 'NEGATIVE', title: '비용 증가', detail: '생산 비용이 늘었다.', impact: 2 },
       { ticker: 'NVDA', name: '엔비디아', type: 'NEGATIVE', title: '수출 규제 강화', detail: null, impact: 2 },
       { ticker: 'TSLA', name: '테슬라', type: 'NEGATIVE', title: '보유하지 않은 종목', detail: null, impact: 3 },
     ] } });
@@ -1339,11 +1338,14 @@ test('보유 종목 호재·악재가 있으면 등락이 없어도 브리핑하
       await expect(group).toContainText('데이터센터 매출 급증');
       await expect(group).toContainText('영향 높음');
       await expect(group).toContainText('분기 매출이 예상치를 넘었다.');
-      await expect(group).not.toContainText('악재');
+      const boxes = group.locator('.issue-box');
+      await expect(boxes).toHaveCount(2);
+      await expect(boxes.last()).toContainText('악재 1건');
+      expect((await boxes.first().boundingBox())!.x).toBeLessThan((await boxes.last().boundingBox())!.x);
     } else if (code === 'NVDA') {
       await expect(group).toContainText('악재 1건');
       await expect(group).toContainText('수출 규제 강화');
-      await expect(group).not.toContainText('호재');
+      await expect(group.locator('.issue-box')).toHaveCount(1);
     } else {
       await expect(panel).toContainText('저장된 호재·악재가 없습니다.');
     }
@@ -1353,6 +1355,19 @@ test('보유 종목 호재·악재가 있으면 등락이 없어도 브리핑하
   await expect(button('완료')).toBeVisible();
   await expect.poll(() => notes[notes.length - 1]).toContain('호재 AMD: 데이터센터 매출 급증');
   expect(requested[0]).toBe('2026-12-24/2026-12-24');
+
+  await button('브리핑 닫기').click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?tab=portfolio');
+  await button('브리핑').click();
+  await expect(page.locator('.brief-panel nav button')).toHaveCount(2);
+  await button('다음').click();
+  const issues = panel.getByLabel('호재·악재').locator('details');
+  await expect(issues).toHaveCount(2);
+  await expect(issues.first().locator('p')).toBeVisible();
+  await expect(issues.last().locator('p')).toBeHidden();
+  await issues.last().locator('summary').click();
+  await expect(issues.last().locator('p')).toBeVisible();
 
   fail = true;
   await button('브리핑 닫기').click();

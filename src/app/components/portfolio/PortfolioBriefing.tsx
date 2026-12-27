@@ -25,6 +25,7 @@ type Insight = {
   direction?: number;
   balance?: { from: number; to: number };
 };
+type Step = { id: string; label: string; code?: string; name?: string; index?: number };
 type Props = {
   detailCode: string;
   setRange: (range: BriefRange | null) => void;
@@ -167,15 +168,25 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const detailCatalysts = heldCatalysts.filter(c => c.ticker === detailCode);
   if ((pricesReady && mover && Math.abs(mover.change) >= thresholds.stock) || heldCatalysts.length) important.add('stocks');
   const detail = moves.find(r => r.stockCd === detailCode);
+  // The holdings card walks through every holding, so the detail card would only repeat one of them.
   if (((pricesReady && detail && Math.abs(detail.change) >= thresholds.stock) || detailCatalysts.length) &&
-      (!available.includes('stocks') || (mover ? mover.stockCd !== detailCode : !heldCatalysts.length))) important.add('stockDetail');
+      !(available.includes('stocks') && important.has('stocks'))) important.add('stockDetail');
 
   const selected = visible.filter(c => important.has(c.id))
     .sort((a, b) => Number(b.id === 'summary') - Number(a.id === 'summary'));
   const cards = selected.length ? selected : visible.slice(0, 1);
-  const step = Math.max(0, cards.findIndex(c => c.id === selectedId));
-  const current = cards[step];
-  useCardSpotlight(grid, current.id, panel, spotlight);
+  // The holdings card becomes one step per holding, in the table's default order (value, high to low).
+  const holdings = [...rows].sort((a, b) => b.value - a.value);
+  const steps: Step[] = cards.flatMap(c => c.id === 'stocks' && holdings.length
+    ? holdings.map((r, i) => ({ id: c.id, label: c.label, code: r.stockCd, name: r.name, index: i }))
+    : [{ id: c.id, label: c.label }]);
+  const keyOf = (s: Step) => s.code ? s.id + ':' + s.code : s.id;
+  const exact = steps.findIndex(s => keyOf(s) === selectedId);
+  const position = Math.max(0, exact >= 0 ? exact : steps.findIndex(s => s.id === selectedId));
+  const current = steps[position];
+  const step = cards.findIndex(c => c.id === current.id);
+  useCardSpotlight(grid, '[data-card="' + current.id + '"]' +
+    (current.code ? ' [data-stock="' + current.code.replace(/["\\]/g, '\\$&') + '"]' : ''), panel, spotlight);
   const needsPrices = rows.length > 0 && visible.some(c => !['history', 'dividends', 'monthlyDividends'].includes(c.id));
   const pending = (needsPrices && !pricesReady && !priceFailed) || (income && dividends === undefined);
   const failed = (needsPrices && priceFailed) || (income && dividends === null);
@@ -277,6 +288,17 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   }
 
   const insights = cards.map(c => insight(c.id));
+  function stockInsight(code: string): Insight {
+    const item = rows.find(r => r.stockCd === code)!;
+    const move = moves.find(r => r.stockCd === code);
+    const signed = (amount: number) => (amount > 0 ? '+' : '') + fmt(amount);
+    return {
+      title: (current.index ?? 0) + 1 + '/' + holdings.length + ' · ' + item.name + ' · ' + item.holdQty + '주 · 비중 ' + item.weight.toFixed(1) + '%',
+      value: move ? pct(move.change) : '종가 비교 보류', direction: move?.change,
+      detail: move ? (days === 1 ? '직전 거래일 대비' : days + '일간') + ' · 현재 수량 기준 ' + signed(move.impact)
+        : days === 1 && pricesReady ? '선택일 또는 직전 거래일의 종가가 없습니다.' : status,
+    };
+  }
   const realized = activity.some(t => t.transType === 'SELL') ? realizedProfit(trades, range, convert) : 0;
   const realizedText = realized === null ? '산출 불가' : (realized > 0 ? '+' : '') + fmt(realized);
   const showProfit = (id: string) => id === (cards.some(c => c.id === 'summary') ? 'summary' : 'history');
@@ -287,22 +309,23 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
       ...catalystsOf(c.id).map(n => (n.type === 'POSITIVE' ? '호재 ' : '악재 ') + (n.name ?? n.ticker) + ': ' + n.title),
     ].filter(Boolean).join(' · '),
   }));
-  const focus = insights[step];
-
-  const lastStep = step === cards.length - 1;
+  const focus = current.code ? stockInsight(current.code) : insights[step];
+  const go = (i: number) => selectCard(keyOf(steps[i]));
+  const lastStep = position === steps.length - 1;
+  const next = steps[position + 1];
   const section = sections[step];
   useEffect(() => {
     const navigate = (event: KeyboardEvent) => {
       if (dialog.current?.querySelector('dialog[open]')) return;
-      if (event.key === 'ArrowRight') selectCard(cards[Math.min(step + 1, cards.length - 1)].id);
-      if (event.key === 'ArrowLeft') selectCard(cards[Math.max(step - 1, 0)].id);
+      if (event.key === 'ArrowRight') selectCard(keyOf(steps[Math.min(position + 1, steps.length - 1)]));
+      if (event.key === 'ArrowLeft') selectCard(keyOf(steps[Math.max(position - 1, 0)]));
     };
     document.addEventListener('keydown', navigate);
     return () => document.removeEventListener('keydown', navigate);
-  }, [cards, step]);
+  });
 
   return <dialog ref={dialog} onCancel={close} aria-labelledby="brief-title" className="brief-tour">
-    <div className="brief-spot" ref={spotlight} aria-hidden="true" data-target={current.id}/>
+    <div className="brief-spot" ref={spotlight} aria-hidden="true" data-target={current.id} data-stock={current.code}/>
     <aside ref={panel} className="brief-panel bg-card text-foreground">
       <header className="flex items-center justify-between gap-2">
         <h2 id="brief-title" className="flex items-center gap-2 text-base font-bold">
@@ -315,18 +338,18 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
           }
           setArticles(undefined);
           retainCard(current.id);
-          selectCard(current.id);
+          selectCard(keyOf(current));
           changeRange(next);
         }}/>
         <button aria-label="브리핑 닫기" onClick={close} className="p-1"><X size={18}/></button>
       </header>
       <nav aria-label="브리핑 카드" className="flex gap-1">{cards.map((card,i) =>
         <button key={card.id} aria-label={card.label} title={card.label} aria-current={i === step ? 'step' : undefined}
-          className="flex-1 py-2" onClick={() => selectCard(card.id)}>
+          className="flex-1 py-2" onClick={() => i !== step && selectCard(card.id)}>
           <span className="brief-step-name">{card.label}</span>
           <span className={'block h-1 rounded-full ' + (i === step ? 'bg-primary' : 'bg-border')}/>
         </button>)}</nav>
-      <div className="brief-content min-h-0 overflow-y-auto overscroll-contain" key={current.id}>
+      <div className="brief-content min-h-0 overflow-y-auto overscroll-contain" key={keyOf(current)}>
         <div aria-live="polite" className="brief-insight" data-move={focus.balance && focus.direction ? (focus.direction > 0 ? 'up' : 'down') : undefined}>
           <p className="text-sm font-medium text-muted-foreground">{focus.title}</p>
           {focus.balance && <BalanceMotion key={start + end} {...focus.balance} fmt={fmt} />}
@@ -341,13 +364,15 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
             </div>
           )}
         </div>
-        {(current.id === 'stocks' || current.id === 'stockDetail') && catalystsOf(current.id).length > 0 &&
-          <CatalystList items={catalystsOf(current.id)} />}
-        {current.id === 'stocks' && articles?.length !== 0 && <details open={desktop} className="mt-2 text-sm">
+        {current.code && <CatalystList items={heldCatalysts.filter(c => c.ticker === current.code)}
+          state={catalysts === undefined ? '호재·악재 조회 중…' : catalysts === null ? '호재·악재 조회 실패' : '저장된 호재·악재가 없습니다.'} />}
+        {current.id === 'stockDetail' && detailCatalysts.length > 0 && <CatalystList items={detailCatalysts} state="" />}
+        {current.code && articles?.some(a => a.ticker === current.code) !== false && <details open={desktop} className="mt-2 text-sm">
           <summary className="cursor-pointer font-semibold text-primary">
-            보유 종목 뉴스 {articles ? articles.length + '건' : articles === null ? '· 조회 실패' : '조회 중…'}
+            {current.name} 뉴스 {articles ? articles.filter(a => a.ticker === current.code).length + '건' : articles === null ? '· 조회 실패' : '조회 중…'}
           </summary>
-          <BriefingBody sections={[]} news={articles} retry={() => setRetry(n => n+1)} newsOnly />
+          <BriefingBody sections={[]} news={articles?.filter(a => a.ticker === current.code) ?? articles}
+            retry={() => setRetry(n => n+1)} newsOnly />
         </details>}
       </div>
       <footer className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
@@ -357,12 +382,12 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
             '자료 조회 중…'}
         </div>
         <div className="flex items-center gap-2 text-sm">
-          {cards.length > 1 && <button aria-label="이전 카드" disabled={!step} onClick={() => selectCard(cards[step - 1].id)}
+          {steps.length > 1 && <button aria-label="이전 카드" disabled={!position} onClick={() => go(position - 1)}
             className="rounded-lg border border-border p-2 disabled:opacity-30"><ChevronLeft size={16}/></button>}
-          <button onClick={() => lastStep ? close() : selectCard(cards[step + 1].id)}
+          <button onClick={() => lastStep ? close() : go(position + 1)}
             aria-label={lastStep ? '완료' : '다음'}
             className="flex items-center gap-1 rounded-lg bg-primary px-3 py-2 font-semibold text-primary-foreground">
-            {lastStep ? '완료' : <>{cards[step + 1].label} <ChevronRight size={16}/></>}
+            {lastStep ? '완료' : <>{next.code ? next.name : next.label} <ChevronRight size={16}/></>}
           </button>
         </div>
       </footer>
@@ -370,21 +395,21 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   </dialog>;
 }
 
-function CatalystList({ items }: { items: Catalyst[] }) {
+function CatalystList({ items, state }: { items: Catalyst[]; state: string }) {
   const strength = ['', '낮음', '보통', '높음'];
-  return <ul aria-label="호재·악재" className="mt-2 space-y-2 border-t border-border pt-2 text-sm">
-    {items.map((c, i) => {
-      const good = c.type === 'POSITIVE';
-      return <li key={i}>
-        <p className="flex flex-wrap items-center gap-1">
-          <b className="rounded px-1 text-xs" style={{ color: good ? 'var(--up)' : 'var(--down)', border: '1px solid currentColor' }}>
-            {good ? '호재' : '악재'}
-          </b>
-          <span className="text-xs text-muted-foreground">{c.name ?? c.ticker} · 영향 {strength[c.impact] ?? '보통'}</span>
-        </p>
-        <p className="font-medium">{c.title}</p>
-        {c.detail && <p className="text-xs text-muted-foreground">{c.detail}</p>}
-      </li>;
+  if (!items.length) return state ? <p className="mt-2 text-xs text-muted-foreground">{state}</p> : null;
+  const groups = [['POSITIVE', '호재', 'var(--up)'], ['NEGATIVE', '악재', 'var(--down)']] as const;
+  return <div aria-label="호재·악재" className="mt-2 space-y-2 border-t border-border pt-2 text-sm">
+    {groups.map(([type, label, color]) => {
+      const list = items.filter(c => c.type === type).sort((a, b) => b.impact - a.impact);
+      if (!list.length) return null;
+      return <section key={type} className="catalyst-group">
+        <h4 style={{ color }}>{label} {list.length}건</h4>
+        <ul className="space-y-1">{list.map((c, i) => <li key={i} className="border-l-2 pl-2" style={{ borderColor: color }}>
+          <p className="font-medium">{c.title} <small className="text-xs font-normal text-muted-foreground">영향 {strength[c.impact] ?? '보통'}</small></p>
+          {c.detail && <p className="catalyst-detail text-xs text-muted-foreground">{c.detail}</p>}
+        </li>)}</ul>
+      </section>;
     })}
-  </ul>;
+  </div>;
 }

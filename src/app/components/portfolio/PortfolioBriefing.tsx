@@ -16,6 +16,8 @@ import { comparisonPoints, dateRange, previousSession, previousUsDay, shiftDate,
 import { useCardSpotlight } from './useCardSpotlight';
 
 type Dividends = Record<string, DividendHistoryRecord[]>;
+// stock_catalyst: 뉴스 근거로 정리한 종목별 호재(POSITIVE)/악재(NEGATIVE), impact 1~3
+type Catalyst = { ticker: string; name: string | null; type: 'POSITIVE' | 'NEGATIVE'; title: string; detail: string | null; impact: number };
 type Insight = {
   title: string;
   value: string;
@@ -66,9 +68,10 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const range = customRange ?? preset;
   const resolvingSession = !customRange && !pricesReady && !priceFailed;
   const { start, end, days } = range;
-  const [news, setNews] = useState<Article[] | null>();
+  const [articles, setArticles] = useState<Article[] | null>();
   const [retry, setRetry] = useState(0);
   const [dividends, setDividends] = useState<Dividends | null>();
+  const [catalysts, setCatalysts] = useState<Catalyst[] | null>();
   const income = visible.some(c => c.id === 'dividends' || c.id === 'monthlyDividends');
 
   const [selectedId, selectCard] = useState('');
@@ -102,14 +105,26 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   useEffect(() => {
     if (resolvingSession) return;
     const controller = new AbortController();
-    setNews(undefined);
+    setArticles(undefined);
     api.get<{ data: Article[] }>('/api/v1/portfolios/' + portfolioId + '/briefing-news',
       { params: { start, end }, signal: controller.signal })
       .then(({ data }) => {
-        if (!controller.signal.aborted) setNews(data.data.sort((a,b) => b.date.localeCompare(a.date)).slice(0,6));
-      }).catch(() => { if (!controller.signal.aborted) setNews(null); });
+        if (!controller.signal.aborted) setArticles(data.data.sort((a,b) => b.date.localeCompare(a.date)).slice(0,6));
+      }).catch(() => { if (!controller.signal.aborted) setArticles(null); });
     return () => controller.abort();
   }, [portfolioId, start, end, retry, resolvingSession]);
+
+  useEffect(() => {
+    if (resolvingSession) return;
+    const controller = new AbortController();
+    setCatalysts(undefined);
+    api.get<{ data: Catalyst[] | null }>('/api/v1/portfolios/' + portfolioId + '/briefing-catalysts',
+      { params: { start, end }, signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setCatalysts(data.data ?? []); })
+      // 보조 자료라 실패해도 브리핑은 그대로 진행한다.
+      .catch(() => { if (!controller.signal.aborted) setCatalysts(null); });
+    return () => controller.abort();
+  }, [portfolioId, start, end, resolvingSession]);
 
   const inPeriod = (date: string) => date >= start && date <= end;
   const series = comparisonPoints(trend, range);
@@ -147,10 +162,13 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
       (days > 1 || !available.includes('summary') || activity.length) &&
       Math.abs((last.value - first.value) / first.value * 100) >= thresholds.trend) important.add('trend');
   const mover = moves[0];
-  if (pricesReady && mover && Math.abs(mover.change) >= thresholds.stock) important.add('stocks');
+  const held = new Set(rows.map(r => r.stockCd));
+  const heldCatalysts = (catalysts ?? []).filter(c => held.has(c.ticker));
+  const detailCatalysts = heldCatalysts.filter(c => c.ticker === detailCode);
+  if ((pricesReady && mover && Math.abs(mover.change) >= thresholds.stock) || heldCatalysts.length) important.add('stocks');
   const detail = moves.find(r => r.stockCd === detailCode);
-  if (pricesReady && detail && Math.abs(detail.change) >= thresholds.stock &&
-      (!available.includes('stocks') || mover.stockCd !== detailCode)) important.add('stockDetail');
+  if (((pricesReady && detail && Math.abs(detail.change) >= thresholds.stock) || detailCatalysts.length) &&
+      (!available.includes('stocks') || (mover ? mover.stockCd !== detailCode : !heldCatalysts.length))) important.add('stockDetail');
 
   const selected = visible.filter(c => important.has(c.id))
     .sort((a, b) => Number(b.id === 'summary') - Number(a.id === 'summary'));
@@ -262,9 +280,12 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const realized = activity.some(t => t.transType === 'SELL') ? realizedProfit(trades, range, convert) : 0;
   const realizedText = realized === null ? '산출 불가' : (realized > 0 ? '+' : '') + fmt(realized);
   const showProfit = (id: string) => id === (cards.some(c => c.id === 'summary') ? 'summary' : 'history');
+  const catalystsOf = (id: string) => id === 'stocks' ? heldCatalysts : id === 'stockDetail' ? detailCatalysts : [];
   const sections = cards.map((c,i) => ({
     label: c.label, text: insights[i].title + ' · ' + insights[i].value,
-    note: [insights[i].detail, showProfit(c.id) && '기간 실현손익 ' + realizedText].filter(Boolean).join(' · '),
+    note: [insights[i].detail, showProfit(c.id) && '기간 실현손익 ' + realizedText,
+      ...catalystsOf(c.id).map(n => (n.type === 'POSITIVE' ? '호재 ' : '악재 ') + (n.name ?? n.ticker) + ': ' + n.title),
+    ].filter(Boolean).join(' · '),
   }));
   const focus = insights[step];
 
@@ -292,7 +313,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
             changeRange(next);
             return;
           }
-          setNews(undefined);
+          setArticles(undefined);
           retainCard(current.id);
           selectCard(current.id);
           changeRange(next);
@@ -320,17 +341,19 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
             </div>
           )}
         </div>
-        {current.id === 'stocks' && news?.length !== 0 && <details open={desktop} className="mt-2 text-sm">
+        {(current.id === 'stocks' || current.id === 'stockDetail') && catalystsOf(current.id).length > 0 &&
+          <CatalystList items={catalystsOf(current.id)} />}
+        {current.id === 'stocks' && articles?.length !== 0 && <details open={desktop} className="mt-2 text-sm">
           <summary className="cursor-pointer font-semibold text-primary">
-            보유 종목 뉴스 {news ? news.length + '건' : news === null ? '· 조회 실패' : '조회 중…'}
+            보유 종목 뉴스 {articles ? articles.length + '건' : articles === null ? '· 조회 실패' : '조회 중…'}
           </summary>
-          <BriefingBody sections={[]} news={news} retry={() => setRetry(n => n+1)} newsOnly />
+          <BriefingBody sections={[]} news={articles} retry={() => setRetry(n => n+1)} newsOnly />
         </details>}
       </div>
       <footer className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
         <div className="text-xs text-muted-foreground">
           <p title={start + ' ~ ' + end}>{days === 1 ? start : start.slice(5) + ' ~ ' + end.slice(5)}</p>
-          {failed ? '일부 자료 조회 실패' : !pending && news !== undefined ? <SaveBriefing portfolioId={portfolioId} snapshot={{start, end, sections, news}} /> :
+          {failed ? '일부 자료 조회 실패' : !pending && articles !== undefined && catalysts !== undefined ? <SaveBriefing portfolioId={portfolioId} snapshot={{start, end, sections, news: articles}} /> :
             '자료 조회 중…'}
         </div>
         <div className="flex items-center gap-2 text-sm">
@@ -345,4 +368,23 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
       </footer>
     </aside>
   </dialog>;
+}
+
+function CatalystList({ items }: { items: Catalyst[] }) {
+  const strength = ['', '낮음', '보통', '높음'];
+  return <ul aria-label="호재·악재" className="mt-2 space-y-2 border-t border-border pt-2 text-sm">
+    {items.map((c, i) => {
+      const good = c.type === 'POSITIVE';
+      return <li key={i}>
+        <p className="flex flex-wrap items-center gap-1">
+          <b className="rounded px-1 text-xs" style={{ color: good ? 'var(--up)' : 'var(--down)', border: '1px solid currentColor' }}>
+            {good ? '호재' : '악재'}
+          </b>
+          <span className="text-xs text-muted-foreground">{c.name ?? c.ticker} · 영향 {strength[c.impact] ?? '보통'}</span>
+        </p>
+        <p className="font-medium">{c.title}</p>
+        {c.detail && <p className="text-xs text-muted-foreground">{c.detail}</p>}
+      </li>;
+    })}
+  </ul>;
 }

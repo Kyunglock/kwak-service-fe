@@ -1235,3 +1235,55 @@ test('잔잔한 날에는 요약만 저장하고 종가 조회 실패를 구분�
   await expect(page.locator('.brief-insight')).toContainText('비교 보류');
   expect(saved).toHaveLength(1);
 });
+
+test('보유 종목 호재·악재가 있으면 등락이 없어도 브리핑하고 저장한다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
+  const cards = ['summary', 'stocks', 'trend', 'history', 'allocation', 'stockAllocation', 'currencyAllocation', 'stockDetail'].map((i, index) => ({
+    i, x: 0, y: index * 10, w: 12, h: 10, hidden: index >= 2,
+  }));
+  await mockDashboard(page, { layout: { cols: 12, cards } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/history/batch?*', route => {
+    const codes = new URL(route.request().url()).searchParams.get('codes')!.split(',');
+    const data = codes.flatMap(stockCd => ['2026-12-23', '2026-12-24'].map(date => ({ stockCd, date, close: 100 })));
+    return route.fulfill({ json: { data } });
+  });
+  let fail = false;
+  const requested: string[] = [];
+  await page.route('**/briefing-catalysts?*', route => {
+    const url = new URL(route.request().url());
+    requested.push(url.searchParams.get('start') + '/' + url.searchParams.get('end'));
+    if (fail) return route.fulfill({ status: 500, json: {} });
+    return route.fulfill({ json: { data: [
+      { ticker: 'AMD', name: 'AMD', type: 'POSITIVE', title: '데이터센터 매출 급증', detail: '분기 매출이 예상치를 넘었다.', impact: 3 },
+      { ticker: 'NVDA', name: '엔비디아', type: 'NEGATIVE', title: '수출 규제 강화', detail: null, impact: 2 },
+      { ticker: 'TSLA', name: '테슬라', type: 'NEGATIVE', title: '보유하지 않은 종목', detail: null, impact: 3 },
+    ] } });
+  });
+  const notes: string[] = [];
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().endsWith('/briefings'))
+      notes.push(req.postDataJSON().sections.map((s: { note?: string }) => s.note ?? '').join('|'));
+  });
+  await page.goto('/?tab=portfolio');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('브리핑').click();
+  await expect(page.locator('.brief-panel nav button')).toHaveCount(2);
+  await button('다음').click();
+  await expect(page.locator('.brief-spot')).toHaveAttribute('data-target', 'stocks');
+  const list = page.getByRole('list', { name: '호재·악재' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(list.getByRole('listitem').first()).toContainText('호재');
+  await expect(list.getByRole('listitem').first()).toContainText('데이터센터 매출 급증');
+  await expect(list.getByRole('listitem').first()).toContainText('영향 높음');
+  await expect(list.getByRole('listitem').nth(1)).toContainText('악재');
+  await expect(list).not.toContainText('보유하지 않은 종목');
+  await expect.poll(() => notes[notes.length - 1]).toContain('호재 AMD: 데이터센터 매출 급증');
+  expect(requested[0]).toBe('2026-12-24/2026-12-24');
+
+  fail = true;
+  await button('브리핑 닫기').click();
+  await button('브리핑').click();
+  await expect(page.locator('.brief-panel nav button')).toHaveCount(1);
+  await expect(page.locator('.brief-panel footer')).toContainText('내역에 저장됨');
+});

@@ -970,7 +970,7 @@ for (const width of [1366, 390]) {
       expect(panel.y + panel.height).toBeLessThanOrEqual(page.viewportSize()!.height);
       expect(panel.x >= ring.x + ring.width || panel.x + panel.width <= ring.x || panel.y >= ring.y + ring.height).toBe(true);
       const insight = page.locator('.brief-insight');
-      const expected = { summary: '오늘의 변동', trend: '평가액 변화', stockAllocation: 'AMD 비중 증가', stocks: 'AMD +30.00%' };
+      const expected = { summary: '기간 변동', trend: '평가액 변화', stockAllocation: 'AMD 비중 증가', stocks: 'AMD +30.00%' };
       await expect(insight).toContainText(expected[id as keyof typeof expected]);
       if (id === 'stockAllocation' || id === 'stocks') {
         await expect(page.locator('.brief-panel summary')).toContainText('1건');
@@ -1047,7 +1047,8 @@ test('어제 기본값과 직접 선택한 기간이 뉴스와 저장 내역에 
 });
 
 for (const width of [320, 390, 1366]) {
-  test('자산 요약과 최근 거래일 변동 ' + width, async ({ page }) => {
+  test('선택 기간에 따른 자산 요약 변동 ' + width, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-01-06T03:00:00Z'));
     await mockDashboard(page);
     await page.setViewportSize({ width, height: 844 });
     await page.route('**/history/batch?*', route => {
@@ -1055,6 +1056,9 @@ for (const width of [320, 390, 1366]) {
       const data = codes.flatMap((stockCd, i) => [
         { stockCd, date: '2026-01-05', close: width === 320 && !i ? null : 99 },
         { stockCd, date: '2026-01-02', close: 100 },
+        { stockCd, date: '2025-12-16', close: 90 },
+        { stockCd, date: '2025-11-20', close: 110 },
+        { stockCd, date: '2026-01-07', close: 200 },
       ]);
       return route.fulfill({ json: { data } });
     });
@@ -1077,7 +1081,20 @@ for (const width of [320, 390, 1366]) {
     }
     await page.getByRole('button', { name: '기간 설정', exact: true }).click();
     await page.getByRole('button', { name: '30일', exact: true }).click();
-    await expect(insight).toContainText(expected);
+    await expect(insight).toContainText(width === 320 ? '비교 보류' : '+$630.00 (+10.00%)');
+    if (width !== 320) {
+      await expect(insight.locator('.balance-path span')).toHaveText('$6,300.00');
+      await expect(insight).toHaveAttribute('data-move', 'up');
+      await page.getByRole('button', { name: '기간 설정', exact: true }).click();
+      await page.getByRole('button', { name: '90일', exact: true }).click();
+      await expect(insight).toContainText('-$770.00 (-10.00%)');
+      await page.getByRole('button', { name: '기간 설정', exact: true }).click();
+      await page.getByLabel('종료일', { exact: true }).fill('2026-01-02');
+      await page.getByLabel('시작일', { exact: true }).fill('2025-12-16');
+      await page.getByRole('button', { name: '적용', exact: true }).click();
+      await expect(insight).toContainText('+$700.00 (+11.11%)');
+      await expect(insight.locator('.balance-path b')).toHaveText('$7,000.00');
+    }
   });
 }
 
@@ -1126,6 +1143,7 @@ test('자산 요약 브리핑은 기간 내 매도만 집계하고 이전 매입
 for (const reduced of [false, true]) {
   test('상승 브리핑 금액과 동작 줄이기 ' + reduced, async ({ page }) => {
     await mockDashboard(page);
+    await page.clock.setFixedTime(new Date(new Date().toISOString().slice(0, 10) + 'T03:00:00Z'));
     await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?tab=portfolio');

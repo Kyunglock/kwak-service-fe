@@ -153,13 +153,16 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
     const period = first && last ? first.date.slice(5) + ' → ' + last.date.slice(5) : '';
     switch (id) {
       case 'summary': {
-        // Apply the same quantities and FX rate to both sessions, independent of the tour period.
-        const dates = [...new Set(rows.flatMap(row =>
-          (byCode.get(row.stockCd) ?? []).map(point => point.date)))].sort();
-        const [previous, latest] = dates.slice(-2);
-        const unavailable = { title: '오늘의 변동', value: '비교 보류',
-          detail: pricesReady ? '모든 보유 종목의 최근 두 거래일 종가가 필요합니다.' : status };
-        if (!pricesReady || !latest) return unavailable;
+        // Use the same endpoints as the trend and stock cards, with quantities and FX held constant.
+        const dates = new Set(rows.flatMap(row =>
+          (byCode.get(row.stockCd) ?? []).map(point => point.date)));
+        const sessions = comparisonPoints(Array.from(dates, date => ({ date })), range);
+        const title = days === 1 ? start.slice(5).replace('-', '/') + ' 변동' : '기간 변동';
+        const unavailable = { title, value: '비교 보류',
+          detail: pricesReady ? '선택 기간의 비교 종가가 부족합니다.' : status };
+        if (!pricesReady || sessions.length < 2) return unavailable;
+        const previous = sessions[0].date;
+        const latest = sessions[sessions.length - 1].date;
         let base = 0, current = 0;
         for (const row of rows) {
           const points = byCode.get(row.stockCd) ?? [];
@@ -173,7 +176,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
         const delta = current - base;
         return {
           balance: { from: base, to: current },
-          title: latest === today ? '오늘의 변동' : '오늘의 변동 · ' + latest.slice(5).replace('-', '/'),
+          title: days === 1 ? title : title + ' · ' + previous.slice(5).replace('-', '/') + ' → ' + latest.slice(5).replace('-', '/'),
           value: signed(delta) + ' (' + pct(delta / base * 100) + ')', direction: delta,
           detail: '',
         };
@@ -288,7 +291,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
       <div className="min-h-0 overflow-y-auto overscroll-contain" key={current.id}>
         <div aria-live="polite" className="brief-insight" data-move={focus.balance && focus.direction ? (focus.direction > 0 ? 'up' : 'down') : undefined}>
           <p className="text-sm font-medium text-muted-foreground">{focus.title}</p>
-          {focus.balance && <BalanceMotion {...focus.balance} fmt={fmt} />}
+          {focus.balance && <BalanceMotion key={start + end} {...focus.balance} fmt={fmt} />}
           <strong style={{color: focus.direction ? (focus.direction > 0 ? 'var(--up)' : 'var(--down)') : undefined}}>
             {focus.value}
           </strong>

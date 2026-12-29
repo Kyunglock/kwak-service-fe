@@ -658,10 +658,12 @@ export interface MarketQuestionResponse {
 
 /** 되묻기 문맥. 서버는 저장하지 않으므로 클라이언트가 한 번 기억했다가 돌려보낸다 */
 export interface MarketQuestionFollowUp {
-  awaiting: "DATE" | "STOCK" | "PERIOD";
+  awaiting: "DATE" | "STOCK" | "PERIOD" | "STOCK_CONFIRM";
   questionType: string;
   stockName: string | null;
   periodHint: string | null;
+  /** STOCK_CONFIRM 일 때 서버가 맞는지 물어본 종목 코드 */
+  candidateStockCd?: string | null;
 }
 
 export interface MarketQuestionSource {

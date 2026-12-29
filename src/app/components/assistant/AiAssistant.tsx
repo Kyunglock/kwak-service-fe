@@ -15,7 +15,7 @@ import { SUPPORTED_QUESTIONS_GUIDE, isDividendAnalysisQuestion, isHoldingsNewsQu
 import { TradeDraftCard } from "./TradeDraftCard";
 import { MiniPortfolio } from "./MiniPortfolio";
 import { approvedIntent, overview, overviewIntent, period, type Rule } from "./overview";
-import { asksForDetail, detailRequest, newsFromTurn } from "./newsDetail";
+import { asksForDetail, detailRequest, newsFromTurn, newsQuery } from "./newsDetail";
 import { NewsDetailButton } from "./NewsDetailButton";
 import type { NewsRequest } from "@/app/services/conversationService";
 import { AnswerFeedback } from "./AnswerFeedback";
@@ -61,6 +61,7 @@ type Message =
 const FOLLOW_UP_HINTS: Record<MarketQuestionFollowUp["awaiting"], { label: string; placeholder: string }> = {
   DATE: { label: "날짜를 알려주세요", placeholder: "예: 어제, 12월 15일, 지난 금요일" },
   STOCK: { label: "종목을 알려주세요", placeholder: "예: 애플, AAPL, 삼성전자" },
+  STOCK_CONFIRM: { label: "이 종목이 맞는지 알려주세요", placeholder: "예: 네, 아니요" },
   PERIOD: { label: "기간을 알려주세요", placeholder: "예: 올해, 최근 3개월, 작년" },
 };
 
@@ -309,9 +310,10 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     try {
       if (detail) {
         const { data: { data } } = await askMarketQuestion(detail.query, null,
-          detail.holdings ? portfolioId : undefined, undefined, detail);
+          detail.holdings ? portfolioId : undefined,
+          !detail.holdings && detail.ticker ? { stockCd: detail.ticker } : undefined, detail);
         reply({ question: text, answer: data.answer, intent: data.questionType, sources: data.sources,
-          followUp: data.followUp, news: detail, context: detail.ticker
+          followUp: data.followUp, news: detail, context: detail.holdings && detail.ticker
             ? { days: 1, focus: detail.ticker, purpose: "stock" } : context });
         return;
       }
@@ -330,11 +332,12 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         return;
       }
       if (isQuestion) {
+        // 선택한 종목은 질문에 붙이지 않고 따로 보낸다. 서버가 질문에 적힌 종목을 먼저 쓰고,
+        // 없을 때만 선택한 종목을 쓴다.
+        const useScope = !!scope && !mentionsAlphabet(text);
         const classify = !holdingsNews && !briefing && !carriedFollowUp &&
-          (!!rule || route === "ambiguous" || portfolioQuery || (!mentionsAlphabet(text) && /요새|요즘|근래/.test(text)));
-        const question = rule === "MARKET_BRIEFING" ? (/어제/.test(text) ? "어제 미장 요약" : "오늘 미장 요약")
-          : !classify && scope && !holdingsNews && !carriedFollowUp && !text.includes(scope) && !briefing && !mentionsAlphabet(text)
-            ? scope + " " + text : text;
+          (useScope || !!rule || route === "ambiguous" || portfolioQuery || (!mentionsAlphabet(text) && /요새|요즘|근래/.test(text)));
+        const question = rule === "MARKET_BRIEFING" ? (/어제/.test(text) ? "어제 미장 요약" : "오늘 미장 요약") : text;
         const res = await askMarketQuestion(question, carriedFollowUp, holdingsNews ? portfolioId : undefined,
           classify ? { portfolioId: portfolioId || undefined, stockCd: portfolioQuery ? undefined : scope || undefined } : undefined);
         const { answer, sources, followUp: nextFollowUp, questionType } = res.data.data;
@@ -347,7 +350,8 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         setFollowUp(nextFollowUp ?? null);
         const multi = holdingsNews || questionType === "HOLDINGS_NEWS";
         const news = multi || questionType === "STOCK_NEWS" || questionType === "DAY_NEWS"
-          ? { query: question, holdings: multi, detailed: asksForDetail(text) } : undefined;
+          ? { ...newsQuery(question, carriedFollowUp), holdings: multi, detailed: asksForDetail(text),
+            ...(!multi && classify && useScope && !portfolioQuery ? { ticker: scope } : {}) } : undefined;
         reply({ question: text, answer, sources, followUp: nextFollowUp, intent: questionType, news,
           context: holdingsNews || questionType === "HOLDINGS_NEWS" ? { days: 1, purpose: "overview" } : undefined });
         return;

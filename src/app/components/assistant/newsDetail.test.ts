@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { detailRequest, newsFromTurn } from "./newsDetail";
+import { detailRequest, newsFromTurn, newsQuery } from "./newsDetail";
 
 const group = { query: "보유 종목 하루 뉴스", holdings: true };
 const stocks = [{ stockCd: "GOOGL", stockNmKo: "알파벳" }, { stockCd: "QQQ" }];
@@ -17,4 +17,9 @@ it("이전 대화의 단일 종목 및 기간을 복원한다", () => {
     news: { query: "AAPL 어제 뉴스", holdings: false } });
   expect(detailRequest("더 자세히", last, stocks)).toEqual({ query: "AAPL 어제 뉴스", holdings: false, detailed: true });
   expect(detailRequest("더 자세히", undefined, stocks)).toBeUndefined();
+});
+it("종목 확인에 네라고 답한 뒤에도 자세히 볼 질문을 만든다", () => {
+  const asked = { awaiting: "STOCK_CONFIRM" as const, questionType: "DAY_NEWS", stockName: "애플사", periodHint: "어제", candidateStockCd: "AAPL" };
+  expect(newsQuery("네", asked)).toEqual({ query: "AAPL 어제 뉴스" });
+  expect(newsQuery("애플 어제 뉴스", null)).toEqual({ query: "애플 어제 뉴스" });
 });

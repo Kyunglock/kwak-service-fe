@@ -1,7 +1,13 @@
 import type { NewsRequest, Turn } from "@/app/services/conversationService";
-import type { PortfolioItemResponse } from "@/app/types";
+import type { MarketQuestionFollowUp, PortfolioItemResponse } from "@/app/types";
 
 export const asksForDetail = (text: string) => /자세|상세|구체적|심층|깊게/.test(text);
+
+/** "자세히"로 다시 물을 문장. "네"는 질문이 되지 못하므로 확인한 종목과 앞서 물은 날짜로 만든다. */
+export function newsQuery(question: string, followUp?: MarketQuestionFollowUp | null): Pick<NewsRequest, "query"> {
+  return { query: followUp?.awaiting === "STOCK_CONFIRM" && followUp.candidateStockCd
+    ? `${followUp.candidateStockCd} ${followUp.periodHint ?? "최근"} 뉴스` : question };
+}
 
 export function newsFromTurn(turn?: Turn): NewsRequest | undefined {
   if (!turn || turn.followUp || turn.failed) return;

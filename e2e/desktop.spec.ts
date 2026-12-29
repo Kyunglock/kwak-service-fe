@@ -219,6 +219,49 @@ test('다른 종목을 선택해도 어제 규글 어땠어 질문은 종목을 
   expect(errors).toEqual([]);
 });
 
+test('선택한 종목은 질문에 붙이지 않고 따로 보내고 자세히 물을 때도 유지한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  const requests: unknown[] = [];
+  await page.route('**/api/v1/qa/ask', async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ json: { success: true, data: { questionType: 'DAY_NEWS', answer: '소식 ' + requests.length } } });
+  });
+  await page.goto('/?tab=assistant');
+  await page.getByLabel('분석 대상').selectOption('NVDA');
+  for (const [i, text] of ['애플 어제 왜 떨어졌어?', '어제 왜 떨어졌어?', '더 자세히'].entries()) {
+    await page.locator('textarea').fill(text);
+    await page.locator('textarea').press('Enter');
+    await expect(page.getByText('소식 ' + (i + 1), { exact: true })).toBeVisible();
+  }
+  expect(requests).toEqual([
+    { text: '애플 어제 왜 떨어졌어?', commandContext: { portfolioId: 1, stockCd: 'NVDA' } },
+    { text: '어제 왜 떨어졌어?', commandContext: { portfolioId: 1, stockCd: 'NVDA' } },
+    { text: '어제 왜 떨어졌어?', commandContext: { stockCd: 'NVDA' }, detailedNews: true, holdingTicker: 'NVDA' },
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test('모르는 종목 표현은 네라고 답해 확인한다', async ({ page }) => {
+  const errors = await mockDashboard(page);
+  const followUp = { awaiting: 'STOCK_CONFIRM', questionType: 'DAY_NEWS', stockName: '애플사', periodHint: '어제', candidateStockCd: 'AAPL' };
+  const requests: unknown[] = [];
+  await page.route('**/api/v1/qa/ask', async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ json: { success: true, data: requests.length === 1
+      ? { questionType: 'DAY_NEWS', answer: '애플 (AAPL)을 말씀하시나요?', followUp }
+      : { questionType: 'DAY_NEWS', answer: '애플 소식입니다.' } } });
+  });
+  await page.goto('/?tab=assistant');
+  await page.locator('textarea').fill('애플사 어제 왜 떨어졌어?');
+  await page.locator('textarea').press('Enter');
+  await expect(page.getByText('이 종목이 맞는지 알려주세요')).toBeVisible();
+  await page.locator('textarea').fill('네');
+  await page.locator('textarea').press('Enter');
+  await expect(page.getByText('애플 소식입니다.')).toBeVisible();
+  expect(requests).toEqual([{ text: '애플사 어제 왜 떨어졌어?' }, { text: '네', followUp }]);
+  expect(errors).toEqual([]);
+});
+
 test('보유 종목 하루 뉴스 버튼과 직접 입력 모두 선택한 포트폴리오로 조회한다', async ({ page }) => {
   const errors = await mockDashboard(page);
   const requests: unknown[] = [];

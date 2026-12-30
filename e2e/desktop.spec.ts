@@ -1157,6 +1157,9 @@ for (const width of [320, 390, 1366]) {
     const expected = width === 320 ? '비교 보류' : '-$70.00 (-1.00%)';
     await expect(insight).toContainText(expected);
     if (width === 320) {
+      await expect(insight).toContainText('현재 평가금액');
+      await expect(insight.locator('strong')).toHaveText('$7,210.00');
+      await expect(insight).toContainText(/\S+의 2026-01-05 종가가 없습니다/);
       await expect(insight.locator('.balance-path')).toHaveCount(0);
     } else {
       await expect(insight).toHaveAttribute('data-move', 'down');

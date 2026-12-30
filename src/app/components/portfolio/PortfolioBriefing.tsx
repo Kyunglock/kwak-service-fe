@@ -208,9 +208,16 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
           (byCode.get(row.stockCd) ?? []).map(point => point.date)));
         const sessions = comparisonPoints(Array.from(dates, date => ({ date })), range);
         const title = days === 1 ? start.slice(5).replace('-', '/') + ' 변동' : '기간 변동';
-        const unavailable = { title, value: '비교 보류',
-          detail: pricesReady ? '선택 기간의 비교 종가가 부족합니다.' : status };
-        if (!pricesReady || sessions.length < 2) return unavailable;
+        const missingPrice = rows.some(row => row.price == null);
+        const unavailable = (reason: string) => ({
+          title: missingPrice ? '추정 평가금액 · 시세가 없는 종목은 매입금액 적용' : '현재 평가금액',
+          value: fmt(rows.reduce((sum, row) => sum + row.value, 0)),
+          detail: title + ' 비교 보류 · ' + reason,
+        });
+        if (!pricesReady) return unavailable(status);
+        if (sessions.length < 2) return unavailable(days === 1
+          ? (sessions.length ? '직전 거래일 종가가 없습니다.' : start + ' 종가가 없습니다.')
+          : '선택 기간에 종가가 있는 거래일이 이틀 미만입니다.');
         const previous = sessions[0].date;
         const latest = sessions[sessions.length - 1].date;
         let base = 0, current = 0;
@@ -218,11 +225,14 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
           const points = byCode.get(row.stockCd) ?? [];
           const before = points.find(p => p.date === previous)?.close;
           const after = points.find(p => p.date === latest)?.close;
-          if (!before || !after || before < 0 || after < 0) return unavailable;
+          if (!before || !after || before < 0 || after < 0) {
+            const missing = [!before || before < 0 ? previous : '', !after || after < 0 ? latest : ''].filter(Boolean);
+            return unavailable(row.stockCd + '의 ' + missing.join(', ') + ' 종가가 없습니다.');
+          }
           base += convert(before * row.holdQty, row.currency);
           current += convert(after * row.holdQty, row.currency);
         }
-        if (!(base > 0)) return unavailable;
+        if (!(base > 0)) return unavailable('기준일 평가금액을 계산할 수 없습니다.');
         const delta = current - base;
         return {
           balance: { from: base, to: current },

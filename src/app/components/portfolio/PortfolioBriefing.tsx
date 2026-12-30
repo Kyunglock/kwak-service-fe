@@ -220,6 +220,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
           : '선택 기간에 종가가 있는 거래일이 이틀 미만입니다.');
         const previous = sessions[0].date;
         const latest = sessions[sessions.length - 1].date;
+        const excluded: string[] = [];
         let base = 0, current = 0;
         for (const row of rows) {
           const points = byCode.get(row.stockCd) ?? [];
@@ -227,18 +228,21 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
           const after = points.find(p => p.date === latest)?.close;
           if (!before || !after || before < 0 || after < 0) {
             const missing = [!before || before < 0 ? previous : '', !after || after < 0 ? latest : ''].filter(Boolean);
-            return unavailable(row.stockCd + '의 ' + missing.join(', ') + ' 종가가 없습니다.');
+            excluded.push(row.stockCd + ' (' + missing.join(', ') + ')');
+            continue;
           }
           base += convert(before * row.holdQty, row.currency);
           current += convert(after * row.holdQty, row.currency);
         }
-        if (!(base > 0)) return unavailable('기준일 평가금액을 계산할 수 없습니다.');
+        const detail = excluded.length ? '종가 누락으로 제외 · ' + excluded.join(', ') : '';
+        if (!(base > 0)) return unavailable(detail || '기준일 평가금액을 계산할 수 없습니다.');
         const delta = current - base;
+        const periodTitle = days === 1 ? title : title + ' · ' + previous.slice(5).replace('-', '/') + ' → ' + latest.slice(5).replace('-', '/');
         return {
           balance: { from: base, to: current },
-          title: days === 1 ? title : title + ' · ' + previous.slice(5).replace('-', '/') + ' → ' + latest.slice(5).replace('-', '/'),
+          title: excluded.length ? periodTitle + ' · 전체 ' + rows.length + '종목 중 ' + (rows.length - excluded.length) + '종목 기준' : periodTitle,
           value: signed(delta) + ' (' + pct(delta / base * 100) + ')', direction: delta,
-          detail: '',
+          detail,
         };
       }
       case 'trend': {

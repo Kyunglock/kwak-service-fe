@@ -1154,20 +1154,19 @@ for (const width of [320, 390, 1366]) {
     expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
     await page.getByRole('button', { name: '브리핑', exact: true }).click();
     const insight = page.locator('.brief-insight');
-    const expected = width === 320 ? '비교 보류' : '-$70.00 (-1.00%)';
+    const expected = width === 320 ? '-$60.00 (-1.00%)' : '-$70.00 (-1.00%)';
     await expect(insight).toContainText(expected);
     if (width === 320) {
-      await expect(insight).toContainText('현재 평가금액');
-      await expect(insight.locator('strong')).toHaveText('$7,210.00');
-      await expect(insight).toContainText(/\S+의 2026-01-05 종가가 없습니다/);
-      await expect(insight.locator('.balance-path')).toHaveCount(0);
+      await expect(insight).toContainText('전체 7종목 중 6종목 기준');
+      await expect(insight).toContainText('종가 누락으로 제외 · AAPL (2026-01-05)');
+      await expect(insight.locator('.balance-path b')).toHaveText('$5,940.00');
     } else {
       await expect(insight).toHaveAttribute('data-move', 'down');
       await expect(insight.locator('.balance-path b')).toHaveText('$6,930.00');
     }
     await page.getByRole('button', { name: '기간 설정', exact: true }).click();
     await page.getByRole('button', { name: '30일', exact: true }).click();
-    await expect(insight).toContainText(width === 320 ? '비교 보류' : '+$630.00 (+10.00%)');
+    await expect(insight).toContainText(width === 320 ? '+$540.00 (+10.00%)' : '+$630.00 (+10.00%)');
     if (width !== 320) {
       await expect(insight.locator('.balance-path span')).toHaveText('$6,300.00');
       await expect(insight).toHaveAttribute('data-move', 'up');

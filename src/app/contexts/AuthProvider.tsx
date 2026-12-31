@@ -37,9 +37,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // OAuth 콜백 후 쿠키에서 JWT 읽기 (백엔드가 쿠키에 accessToken 세팅)
   const login = useCallback(() => {
     const auth = getAuthFromCookie();
-    if (auth) {
-      setUser({ userId: auth.userId, nickname: auth.nickname });
-    }
+    if (!auth) return false;
+    setUser({ userId: auth.userId, nickname: auth.nickname });
+    return true;
   }, []);
 
   const logout = useCallback(() => {

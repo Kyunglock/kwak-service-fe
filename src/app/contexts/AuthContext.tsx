@@ -9,7 +9,8 @@ interface AuthContextType {
   user: AuthUser | null;
   isLoggedIn: boolean;
   isLoading: boolean;
-  login: () => void;
+  /** 쿠키의 토큰으로 로그인 상태를 만든다. 토큰을 읽을 수 없거나 만료됐으면 false */
+  login: () => boolean;
   logout: () => void;
 }
 

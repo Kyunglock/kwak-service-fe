@@ -136,9 +136,6 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
     return [{ ...row, change: (prices[prices.length - 1].close - prices[0].close) / prices[0].close * 100,
       impact: convert((prices[prices.length - 1].close - prices[0].close) * row.holdQty, row.currency) }];
   }).sort((a,b) => Math.abs(b.change) - Math.abs(a.change));
-  const previousStart = shiftDate(start, -days);
-  const previousTrades = trades.filter(t => t.transDt.slice(0,10) >= previousStart && t.transDt.slice(0,10) < start);
-  const payouts = new Map<string, number>();
   const activity = trades.filter(t => inPeriod(t.transDt.slice(0,10)));
   const monthly = new Map<string, number>();
   for (const row of rows) {
@@ -155,12 +152,8 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const weight = pricesReady && series.length >= 2
     ? largestWeightChange(available, rows, trades, byCode, first.date, last.date, convert) : undefined;
   const important = new Set<string>(['summary', retainedId]);
-  if (activity.length) important.add('history');
   if (monthly.size) important.add(available.includes('dividends') ? 'dividends' : 'monthlyDividends');
   if (weight) important.add(weight.id);
-  if (pricesReady && series.length >= 2 && first.value > 0 &&
-      (days > 1 || !available.includes('summary') || activity.length) &&
-      Math.abs((last.value - first.value) / first.value * 100) >= thresholds.trend) important.add('trend');
   const mover = moves[0];
   const held = new Set(rows.map(r => r.stockCd));
   const heldCatalysts = (catalysts ?? []).filter(c => held.has(c.ticker));
@@ -191,9 +184,9 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   useLayoutEffect(() => {
     activeRow.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
   }, [split, current.code]);
-  useCardSpotlight(grid, split ? null : '[data-card="' + current.id + '"]' +
+  useCardSpotlight(grid, !rows.length || split ? null : '[data-card="' + current.id + '"]' +
     (current.code ? ' [data-stock="' + current.code.replace(/["\\]/g, '\\$&') + '"]' : ''), panel, spotlight);
-  const needsPrices = rows.length > 0 && visible.some(c => !['history', 'dividends', 'monthlyDividends'].includes(c.id));
+  const needsPrices = rows.length > 0 && visible.some(c => !['dividends', 'monthlyDividends'].includes(c.id));
   const pending = (needsPrices && !pricesReady && !priceFailed) || (income && dividends === undefined);
   const failed = (needsPrices && priceFailed) || (income && dividends === null);
   function insight(id: string): Insight {
@@ -203,6 +196,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
     const period = first && last ? first.date.slice(5) + ' → ' + last.date.slice(5) : '';
     switch (id) {
       case 'summary': {
+        if (!rows.length) return { title: '현재 평가금액', value: fmt(0), detail: '보유 종목이 없습니다.' };
         // Use the same endpoints as the trend and stock cards, with quantities and FX held constant.
         const dates = new Set(rows.flatMap(row =>
           (byCode.get(row.stockCd) ?? []).map(point => point.date)));
@@ -245,16 +239,6 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
           detail,
         };
       }
-      case 'trend': {
-        if (series.length < 2) return { title: '평가액 변화', value: '비교 보류', detail: comparisonStatus };
-        const delta = last.value - first.value;
-        return {
-          title: period + ' 평가액 변화 · 매매 포함',
-          value: signed(delta), direction: delta,
-          detail: fmt(first.value) + ' → ' + fmt(last.value) +
-            (first.value ? ' (' + pct(delta / first.value * 100) + ')' : ''),
-        };
-      }
       case 'stockDetail': {
         const item = rows.find(r => r.stockCd === detailCode)!;
         const move = moves.find(r => r.stockCd === detailCode);
@@ -283,14 +267,6 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
           detail: '현재 ' + mover.holdQty + '주 기준 ' + signed(mover.impact),
         };
       }
-      case 'history': {
-        const previous = previousTrades.length;
-        const buys = activity.filter(t => t.transType === 'BUY').length;
-        return {
-          title: '선택 기간 거래 · ' + days + '일', value: '매수 ' + buys + '건 · 매도 ' + (activity.length - buys) + '건',
-          detail: '직전 ' + days + '일 ' + previous + '건 → 이번 ' + activity.length + '건',
-        };
-      }
       default: {
         const title = '현재 수량 기준 세전 예상 배당금';
         if (!dividends) return { title, value: dividends === null ? '조회 실패' : '조회 중…', detail: '' };
@@ -310,11 +286,10 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const insights = cards.map(c => insight(c.id));
   const realized = activity.some(t => t.transType === 'SELL') ? realizedProfit(trades, range, convert) : 0;
   const realizedText = realized === null ? '산출 불가' : (realized > 0 ? '+' : '') + fmt(realized);
-  const showProfit = (id: string) => id === (cards.some(c => c.id === 'summary') ? 'summary' : 'history');
   const catalystsOf = (id: string) => id === 'stocks' ? heldCatalysts : id === 'stockDetail' ? detailCatalysts : [];
   const sections = cards.map((c,i) => ({
     label: c.label, text: insights[i].title + ' · ' + insights[i].value,
-    note: [insights[i].detail, showProfit(c.id) && '기간 실현손익 ' + realizedText,
+    note: [insights[i].detail, c.id === 'summary' && '기간 실현손익 ' + realizedText,
       ...catalystsOf(c.id).map(n => (n.type === 'POSITIVE' ? '호재 ' : '악재 ') + (n.name ?? n.ticker) + ': ' + n.title),
     ].filter(Boolean).join(' · '),
   }));
@@ -389,7 +364,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
               </strong>
               {focus.detail && <p className="text-sm">{focus.detail}</p>}
             </>}
-          {showProfit(current.id) && (
+          {current.id === 'summary' && (
             <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-border pt-2 text-sm">
               <span>기간 실현손익</span>
               <b style={{ color: realized ? (realized > 0 ? 'var(--up)' : 'var(--down)') : undefined }}>{realizedText}</b>

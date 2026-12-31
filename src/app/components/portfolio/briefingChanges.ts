@@ -3,7 +3,7 @@ import { breakdown, type Holding, type Mode } from './allocationBreakdown';
 import type { Point } from './portfolioPriceHistory';
 
 // Brief any visible change; the floor only filters rounding noise (shown values use 2 decimals).
-export const thresholds = { stock: 0.01, trend: 0.01, weight: 0.01 };
+export const thresholds = { stock: 0.01, weight: 0.01 };
 const modes: Record<string, Mode> = { allocation: '섹터', stockAllocation: '종목', currencyAllocation: '통화' };
 
 // Rebuild both endpoints so purchases and sales affect the weights on the correct date.

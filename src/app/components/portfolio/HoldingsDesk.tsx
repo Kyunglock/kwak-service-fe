@@ -175,12 +175,12 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
   const renderBriefing = (cards: { id: string; label: string }[]) => (
     <PortfolioBriefing key={portfolioId} portfolioId={portfolioId}
       detailCode={item?.stockCd ?? ''}
-      setRange={setBriefRange} pricesReady={!!history && !history.failed} priceFailed={!!history?.failed} cards={cards} trend={trend} rows={rows} trades={trades} byCode={byCode}
+      setRange={setBriefRange} pricesReady={!!history && !history.failed} priceFailed={!!history?.failed} cards={cards.filter(c => c.id !== 'trend' && c.id !== 'history')} trend={trend} rows={rows} trades={trades} byCode={byCode}
       loadDividends={loadDividends} status={status} fmt={fmt} />
   );
   if (!item) return (
     <div className="holdings space-y-4" style={{ display: 'block' }}>
-      <PortfolioActions onAddClick={onAddClick} briefing={renderBriefing([{ id: 'history', label: '매매 내역' }])} />
+      <PortfolioActions onAddClick={onAddClick} briefing={renderBriefing([{ id: 'summary', label: '자산 요약' }])} />
       <div data-card="history">{children(transactions)}</div>
     </div>
   );

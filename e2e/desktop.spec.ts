@@ -959,8 +959,8 @@ for (const width of [1366, 390]) {
     await button('브리핑').click();
     await button('기간 설정').click();
     await button('30일').click();
-    await expect(page.locator('.brief-panel nav button')).toHaveCount(4);
-    for (const id of ['summary','trend','stockAllocation','stocks']) {
+    await expect(page.locator('.brief-panel nav button')).toHaveCount(3);
+    for (const id of ['summary','stockAllocation','stocks']) {
       const spot = page.locator('.brief-spot');
       await expect(spot).toHaveAttribute('data-target', id);
       await page.waitForTimeout(300);
@@ -991,7 +991,7 @@ for (const width of [1366, 390]) {
         expect(panel.x >= ring.x + ring.width || panel.x + panel.width <= ring.x || panel.y >= ring.y + ring.height).toBe(true);
       }
       const insight = page.locator('.brief-insight');
-      const expected = { summary: '기간 변동', trend: '평가액 변화', stockAllocation: 'AMD 비중 증가', stocks: '+30.00%' };
+      const expected = { summary: '기간 변동', stockAllocation: 'AMD 비중 증가', stocks: '+30.00%' };
       await expect(insight).toContainText(expected[id as keyof typeof expected]);
       const news = page.locator('.brief-panel details');
       if (id === 'stocks') {
@@ -1010,13 +1010,13 @@ for (const width of [1366, 390]) {
       } else {
         await expect(news).toHaveCount(0);
       }
-      if (id === 'trend') {
+      if (id === 'stockAllocation') {
         await expect(page.locator('.trend-card')).toContainText('최근 30일');
         await expect(page.locator('.brief-spot')).toBeVisible();
         await button('이전 카드').click();
         await expect(spot).toHaveAttribute('data-target','summary');
         await page.keyboard.press('ArrowRight');
-        await expect(spot).toHaveAttribute('data-target','trend');
+        await expect(spot).toHaveAttribute('data-target','stockAllocation');
       }
       if (id !== 'summary') {
         await button('기간 설정').click();
@@ -1218,11 +1218,13 @@ test('자산 요약 브리핑은 기간 내 매도만 집계하고 이전 매입
   await button('기간 설정').click();
   await button('30일').click();
   await expect(insight).toContainText('+$46.00');
+  await expect(page.locator('.brief-panel nav').getByRole('button', { name: /자산 추이|매매 내역/ })).toHaveCount(0);
   await button('브리핑 닫기').click();
   positions.length = 0;
   transactions.unshift({ ...buy, transId: 5, transDt: date(1), transType: 'SELL', qty: 5, price: 80, fee: 0 });
   await page.reload();
   await button('브리핑').click();
+  await expect(page.locator('#brief-title')).toContainText('자산 요약');
   await expect(insight).toContainText('+$45.00');
   await button('기간 설정').click();
   await button('30일').click();

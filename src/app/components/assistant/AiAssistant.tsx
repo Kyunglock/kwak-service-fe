@@ -11,7 +11,8 @@ import type {
 import { getPortfoliosByUser, getPortfolioDetail } from "@/app/services/portfolioService";
 import { captureTradeText } from "@/app/services/tradeCaptureService";
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
-import { SUPPORTED_QUESTIONS_GUIDE, isDividendAnalysisQuestion, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
+import { QuestionGuide } from "./QuestionGuide";
+import { guideFor, isDividendAnalysisQuestion, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 import { MiniPortfolio } from "./MiniPortfolio";
 import { approvedIntent, overview, overviewIntent, period, type Rule } from "./overview";
@@ -44,6 +45,7 @@ type Message =
       text: string;
       tone?: "error";
       clarify?: boolean;
+      guide?: ReturnType<typeof guideFor>;
       replyId?: string;
       vote?: Turn["vote"];
       analysis?: string;
@@ -92,6 +94,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
   const [writing, setWriting] = useState(0);
   const [historyError, setHistoryError] = useState(false);
   const writes = useRef(Promise.resolve());
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [input, setInput] = useState("");
   // 되물은 질문의 문맥. 다음 입력 한 번에만 쓰고 바로 잊는다
   const [followUp, setFollowUp] = useState<MarketQuestionFollowUp | null>(null);
@@ -171,6 +174,8 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
   }, [portfolioId, revision]);
   const [group, setGroup] = useState(0);
   const [topic, setTopic] = useState<Topic>();
+  const latest = messages[messages.length - 1];
+  const showGuide = latest?.role === "assistant" && latest.kind === "text" && latest.guide;
   const examples = topic ? prompts[topic] : scope ? ["보유 비중 확인", "손익 분석", "1주 매수 미리보기"] : EXAMPLES;
   const [panels, setPanels] = useState<string[]>([]);
   const [active, setActive] = useState("");
@@ -194,7 +199,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setContext(turn.context);
     record({ ...turn, replyId, failed });
     push({ id: nextId(), role: "assistant", kind: "text", text: turn.answer,
-      analysis: turn.analysis, sources: turn.sources, replyId, clarify: turn.intent === "UNKNOWN" || turn.followUp?.awaiting === "STOCK", tone: turn.intent === "FAILED" ? "error" : undefined });
+      analysis: turn.analysis, sources: turn.sources, replyId, guide: guideFor({ scope, ...turn }), clarify: turn.followUp?.awaiting === "STOCK", tone: turn.intent === "FAILED" ? "error" : undefined });
   }
 
   function record(turn: Turn) {
@@ -236,7 +241,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setMessages(turns.flatMap<Message>(turn => [
       { id: nextId(), role: "user", text: turn.question },
       { id: nextId(), role: "assistant", kind: "text", text: turn.answer,
-        replyId: turn.replyId, vote: turn.vote, sources: turn.sources, analysis: turn.analysis },
+        guide: guideFor(turn), replyId: turn.replyId, vote: turn.vote, sources: turn.sources, analysis: turn.analysis },
     ]));
   }, [selection, portfolioLoaded, portfolios]);
   const send = async (overrideText?: string, requestedNews?: NewsRequest) => {
@@ -365,7 +370,8 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           id: nextId(),
           role: "assistant",
           kind: "text",
-          text: looksLikeQuestion(text) ? SUPPORTED_QUESTIONS_GUIDE : draft.notice,
+          text: draft.notice,
+          guide: looksLikeQuestion(text) ? { question: text, scope } : undefined,
         });
       } else {
         push({
@@ -501,6 +507,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
 
       <div className="ai-composer rounded-2xl border border-border bg-card focus-within:border-primary/40 transition-colors">
         <textarea
+          ref={inputRef}
           aria-label="메시지 입력"
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -517,6 +524,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         <div className="flex items-center justify-end px-3 pb-2">
           <button
             type="button"
+            onMouseDown={event => event.preventDefault()}
             onClick={() => send()}
             disabled={pending || !input.trim()}
             className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary hover:bg-primary-strong disabled:opacity-40 disabled:hover:bg-primary-strong text-primary-foreground transition-colors"
@@ -594,13 +602,19 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
                   </div>
                 ) : (
                   <div key={m.id} className="space-y-2">
-                    <p
+                    {m.kind === "text" && m.guide ? (
+                      <QuestionGuide {...m.guide} holdings={holdings}
+                        onPick={m === latest && !pending ? text => {
+                          setInput(text);
+                          inputRef.current?.focus();
+                        } : undefined} />
+                    ) : <p
                       className={`text-sm leading-relaxed whitespace-pre-wrap break-words [word-break:keep-all] ${
                         m.kind === "text" && m.tone === "error" ? "text-destructive" : "text-muted-foreground"
                       }`}
                     >
                       {m.text}
-                    </p>
+                    </p>}
                     {m.kind === "text" && m.analysis && (
                       <button className="text-primary text-sm" onClick={() => openPanel(m.analysis!)}>
                         {m.analysis} 다시 보기 →
@@ -638,14 +652,14 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
 
             {/* 입력창 */}
             <div className="sticky bottom-0 shrink-0 bg-white pt-2 pb-4">
-              <div className="desk-tabs ai-examples">
+              {!showGuide && <div className="desk-tabs ai-examples">
                 {examples.map((x, i) => (
                   <button key={x} disabled={pending} onClick={() => send(x)}>
                     <span className="lg:hidden">{quickLabels[i]}</span>
                     <span className="hidden lg:inline">{x}</span>
                   </button>
                 ))}
-              </div>
+              </div>}
               <div className="pt-3">{composer}</div>
             </div>
           </div>

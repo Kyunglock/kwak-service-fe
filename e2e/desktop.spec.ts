@@ -258,8 +258,37 @@ test('모호한 입력은 매매 초안 대신 명령 검색을 요청하고 예
   await page.getByLabel('분석 대상').selectOption('NVDA');
   await page.locator('textarea').fill(text);
   await page.locator('textarea').press('Enter');
-  await expect(page.getByText(/이렇게 물어봐 주세요/)).toBeVisible();
+  await expect(page.getByText('이 질문에는 아직 답하기 어려워요.')).toBeVisible();
+  const guide = page.getByRole('group', { name: '이어서 물어볼 질문' });
+  await expect(guide.getByRole('button')).toHaveCount(3);
+  await expect(page.getByText(/이렇게 물어봐 주세요/)).toHaveCount(0);
+  await guide.getByText('NVDA 올해 최고가는?').click();
+  await expect(page.getByLabel('메시지 입력')).toHaveValue('NVDA 올해 최고가는?');
+  await expect(page.getByLabel('메시지 입력')).toBeFocused();
   expect(errors).toEqual([]);
+});
+
+test('모바일에서 예측 질문에 관련 질문을 제안하고 선택한 문장만 입력한다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockDashboard(page);
+  let requests = 0;
+  await page.route('**/api/v1/qa/ask', route => {
+    requests++;
+    return route.fulfill({ json: { success: true, data: {
+      questionType: 'UNKNOWN', answer: '주식과 투자 관련 질문에 답할 수 있어요. 이렇게 물어봐 주세요.',
+    } } });
+  });
+  await page.goto('/?tab=assistant');
+  const input = page.getByLabel('메시지 입력');
+  await input.fill('엔비디아 내일 오를까?');
+  await page.getByRole('button', { name: '보내기' }).click();
+  await expect(page.getByText('내일 주가는 예측하기 어려워요.')).toBeVisible();
+  const guide = page.getByRole('group', { name: '이어서 물어볼 질문' });
+  await expect(guide.getByRole('button')).toHaveCount(3);
+  expect(await guide.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await guide.getByText('엔비디아 최근 뉴스 알려줘').click();
+  await expect(input).toHaveValue('엔비디아 최근 뉴스 알려줘');
+  expect(requests).toBe(1);
 });
 
 test('계정에 저장한 카드 크기와 위치를 다른 기기에서 불러온다', async ({ page, browser }) => {

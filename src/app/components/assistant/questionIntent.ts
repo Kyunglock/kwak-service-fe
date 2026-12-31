@@ -1,3 +1,13 @@
+import type { Turn } from "@/app/services/conversationService";
+
+export function guideFor(turn: Turn) {
+  if (turn.followUp || turn.intent === "FAILED") return;
+  if (turn.intent === "UNKNOWN" && !/포트폴리오를 선택/.test(turn.answer) ||
+      /이렇게 물어봐 주세요|이 질문은 아직 지원하지 않아요/.test(turn.answer)) {
+    return { question: turn.question, scope: turn.scope };
+  }
+}
+
 /**
  * AiAssistant 입력이 "매매기록"인지 "시황 질문"인지 1차로 가른다.
  *
@@ -97,20 +107,6 @@ const QUESTION_LIKE = /[?？]|왜|뭐|무엇|무슨|어때|어땠|알려|언제|
 export function looksLikeQuestion(text: string): boolean {
   return QUESTION_LIKE.test(text);
 }
-
-export const SUPPORTED_QUESTIONS_GUIDE = [
-  "아직 답할 수 있는 질문이 아니에요. 이렇게 물어봐 주세요.",
-  "· 내가 가진 종목들 하루 사이에 있었던 일 알려줘",
-  "· 오늘 미장 어땠어?",
-  "· 애플 어제 무슨 일 있었어?",
-  "· 테슬라 12월 15일 왜 떨어졌어?",
-  "· 엔비디아 요즘 무슨 일 있어?",
-  "· 올해 애플이 가장 많이 하락한 날 무슨 일이 있었어?",
-  "· 엔비디아 올해 수익률 얼마야?",
-  "· 삼성전자 올해 최고가는?",
-  "· 코카콜라 배당 이력 알려줘",
-  "매매기록이라면 종목·수량·단가를 함께 적어 주세요. 예: 애플 10주를 230달러에 샀어",
-].join("\n");
 
 export function isDividendAnalysisQuestion(text: string): boolean {
   return /배당.*(분석|예상|내역|얼마|많은|보여)|예상.*배당/.test(text);

@@ -229,7 +229,14 @@ test('보유 종목 하루 뉴스 버튼과 직접 입력 모두 선택한 포�
   await page.goto('/?tab=assistant');
   await page.getByRole('button', { name: '보유 종목의 오늘 뉴스 요약해줘' }).click();
   await expect(page.getByText('보유 종목 뉴스 1')).toBeVisible();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.locator('.ai-chat .ai-examples')).toHaveCount(0);
+    await expect(page.getByLabel('메시지 입력')).toBeInViewport();
+  }
+  await page.setViewportSize({ width: 1280, height: 844 });
   await page.getByLabel('분석 대상').selectOption('NVDA');
+  await expect(page.locator('.ai-chat .ai-examples button')).toHaveCount(3);
   const text = '내가 가진 종목들 하루사이에 있었던 일 알려줘';
   await page.locator('textarea').fill(text);
   await page.locator('textarea').press('Enter');

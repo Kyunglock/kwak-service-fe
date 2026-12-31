@@ -28,7 +28,6 @@ import { loadReview } from "./loadReview";
 import { starters, prompts, reviewTopic, type Topic } from "./portfolioReview";
 import { asksReceivedDividends } from "./receivedDividends";
 import { AnalysisPanel } from "./AnalysisPanel";
-const EXAMPLES = ["보유 종목 하루 뉴스", "배당 분석해줘", "투자 성향을 점검해 줘", "리밸런싱 제안해줘"];
 
 const questionGroups = [
   { title: "내 투자", items: ["지금까지 배당금 얼마 받았어?", starters[2], starters[4], "보유 종목의 오늘 뉴스 요약해줘"] },
@@ -176,7 +175,8 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
   const [topic, setTopic] = useState<Topic>();
   const latest = messages[messages.length - 1];
   const showGuide = latest?.role === "assistant" && latest.kind === "text" && latest.guide;
-  const examples = topic ? prompts[topic] : scope ? ["보유 비중 확인", "손익 분석", "1주 매수 미리보기"] : EXAMPLES;
+  const examples = topic ? prompts[topic] : scope ? ["보유 비중 확인", "손익 분석", "1주 매수 미리보기"] : [];
+  const showExamples = !showGuide && examples.length > 0;
   const [panels, setPanels] = useState<string[]>([]);
   const [active, setActive] = useState("");
   useEffect(() => {
@@ -426,9 +426,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     }
   };
 
-  const quickLabels = topic ? examples : scope
-    ? ["보유 비중", "손익 분석", "매수 미리보기"]
-    : ["하루 뉴스", "배당 분석", "투자 성향", "리밸런싱"];
+  const quickLabels = topic ? examples : ["보유 비중", "손익 분석", "매수 미리보기"];
   const picker = portfolios.length > 0 && (
     <div className="desk-tabs ai-picker justify-center">
       <select
@@ -652,7 +650,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
 
             {/* 입력창 */}
             <div className="sticky bottom-0 shrink-0 bg-white pt-2 pb-4">
-              {!showGuide && <div className="desk-tabs ai-examples">
+              {showExamples && <div className="desk-tabs ai-examples">
                 {examples.map((x, i) => (
                   <button key={x} disabled={pending} onClick={() => send(x)}>
                     <span className="lg:hidden">{quickLabels[i]}</span>
@@ -660,7 +658,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
                   </button>
                 ))}
               </div>}
-              <div className="pt-3">{composer}</div>
+              <div className={showExamples ? "pt-3" : undefined}>{composer}</div>
             </div>
           </div>
         )}

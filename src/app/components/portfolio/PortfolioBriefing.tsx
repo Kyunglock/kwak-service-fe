@@ -136,6 +136,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
     return [{ ...row, change: (prices[prices.length - 1].close - prices[0].close) / prices[0].close * 100,
       impact: convert((prices[prices.length - 1].close - prices[0].close) * row.holdQty, row.currency) }];
   }).sort((a,b) => Math.abs(b.change) - Math.abs(a.change));
+  const payouts = new Map<string, number>();
   const activity = trades.filter(t => inPeriod(t.transDt.slice(0,10)));
   const monthly = new Map<string, number>();
   for (const row of rows) {

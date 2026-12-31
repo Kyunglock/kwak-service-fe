@@ -535,7 +535,7 @@ test('휴대폰 혼합 통화 계좌에서 전체 손익과 환차익을 구분�
   await expect.poll(() => page.getByText('전체 누적 손익 추정 ₩25,000').evaluate(el => Math.round(el.getBoundingClientRect().top - el.parentElement!.parentElement!.getBoundingClientRect().top))).toBeGreaterThanOrEqual(0);
   await page.getByRole('button', { name: '환차익만 보여줘' }).click();
   await expect(page.getByText('AAPL  ₩10,000')).toBeVisible();
-  await expect(page.getByText('매매·평가손익')).toHaveCount(1);
+  await expect(page.locator('.ai-answer').filter({ hasText: '매매·평가손익' })).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
@@ -674,8 +674,13 @@ test('보유 종목 질문에서 순위와 관련 기사로 이어지고 피드�
   };
   await ask('내 포트폴리오 종목들 요새 어때?');
   await expect(page.getByText(/상승 1 · 하락 1/)).toBeVisible();
+  await expect(page.locator('.ai-answer strong')).toHaveCount(2);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.locator('.ai-answer').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
   await ask('그중에 제일 안 좋은 건?');
-  await expect(page.getByText(/등락률이 가장 낮은 종목/)).toContainText('NVDA');
+  await expect(page.locator('.ai-answer').filter({ hasText: /등락률이 가장 낮은 종목/ })).toContainText('NVDA');
   await ask('왜 올랐어?');
   await expect(page.getByText(/상승하지 않았어요/)).toContainText('20.00% 하락');
   expect(requests).toEqual(['보유 종목 하루 뉴스']);
@@ -722,7 +727,7 @@ test('검토한 표현은 사용자별 규칙을 적용하고 새 대화에서 �
   await ask('바구니 요새 알려줘');
   await expect(page.getByText(/최근 7일 · 보유 종목/)).toBeVisible();
   await ask('그중 제일 안 좋은 건?');
-  await expect(page.getByText(/등락률이 가장 낮은 종목/)).toBeVisible();
+  await expect(page.locator('.ai-answer').filter({ hasText: /등락률이 가장 낮은 종목/ })).toBeVisible();
   await page.getByRole('button', { name: '새 대화' }).click();
   await ask('왜 떨어졌어?');
   await expect(page.getByText('어떤 종목인가요?')).toBeVisible();
@@ -754,23 +759,23 @@ test('둘 다 상승하면 최저 등락률 종목의 하락 전제를 정정하
   await ask('보유 종목 요새 어때?');
   await expect(page.getByText(/상승 2 · 하락 0/)).toBeVisible();
   await ask('그중에 제일 안 좋은 건?');
-  await expect(page.getByText(/등락률이 가장 낮은 종목/)).toContainText('QQQ');
+  await expect(page.locator('.ai-answer').filter({ hasText: /등락률이 가장 낮은 종목/ })).toContainText('QQQ');
   await ask('왜 떨어졌어?');
-  const correction = page.getByText(/하락하지 않았어요/);
+  const correction = page.locator('.ai-answer').filter({ hasText: /하락하지 않았어요/ });
   await expect(correction).toContainText('0.43% 상승');
   await expect(correction).toContainText('GOOGL의 등락률은 +3.69%');
   await ask('그중 가장 많이 떨어진 종목은?');
   await expect(page.getByText(/하락한 종목은 없어요/)).toBeVisible();
   await ask('오른 종목만');
-  const gains = page.getByText(/상승 종목 2개/);
+  const gains = page.locator('.ai-answer').filter({ hasText: /상승 종목 2개/ });
   await expect(gains).toContainText('GOOGL');
   await expect(gains).toContainText('QQQ');
   await ask('QQQ는?');
-  await expect(page.getByText(/QQQ 등락률/)).toContainText('+0.43%');
+  await expect(page.locator('.ai-answer').filter({ hasText: /QQQ 등락률/ })).toContainText('+0.43%');
   await ask('구글은 왜 떨어졌어?');
   await expect(page.getByText(/이 기간에는 3.69% 상승/)).toBeVisible();
   await ask('QQQ는?');
-  await expect(page.getByText(/QQQ 등락률/)).toHaveCount(2);
+  await expect(page.locator('.ai-answer').filter({ hasText: /QQQ 등락률/ })).toHaveCount(2);
   missing = true;
   await ask('하락 이유는?');
   await expect(page.getByText(/QQQ의 비교 종가가 부족/)).toBeVisible();

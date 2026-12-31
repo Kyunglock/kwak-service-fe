@@ -2,8 +2,7 @@ import type { Turn } from "@/app/services/conversationService";
 
 export function guideFor(turn: Turn) {
   if (turn.followUp || turn.intent === "FAILED") return;
-  if (turn.intent === "UNKNOWN" && !/포트폴리오를 선택/.test(turn.answer) ||
-      /이렇게 물어봐 주세요|이 질문은 아직 지원하지 않아요/.test(turn.answer)) {
+  if (/이렇게 물어봐 주세요|이 질문은 아직 지원하지 않아요|아직 답할 수 있는 질문이 아니에요/.test(turn.answer)) {
     return { question: turn.question, scope: turn.scope };
   }
 }

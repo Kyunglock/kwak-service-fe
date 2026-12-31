@@ -12,6 +12,7 @@ import { getPortfoliosByUser, getPortfolioDetail } from "@/app/services/portfoli
 import { captureTradeText } from "@/app/services/tradeCaptureService";
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
 import { QuestionGuide } from "./QuestionGuide";
+import { AnswerText } from "./AnswerText";
 import { guideFor, isDividendAnalysisQuestion, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 import { MiniPortfolio } from "./MiniPortfolio";
@@ -199,7 +200,9 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setContext(turn.context);
     record({ ...turn, replyId, failed });
     push({ id: nextId(), role: "assistant", kind: "text", text: turn.answer,
-      analysis: turn.analysis, sources: turn.sources, replyId, guide: guideFor({ scope, ...turn }), clarify: turn.followUp?.awaiting === "STOCK", tone: turn.intent === "FAILED" ? "error" : undefined });
+      analysis: turn.analysis, sources: turn.sources, replyId, guide: guideFor({ scope, ...turn }),
+      clarify: turn.followUp?.awaiting === "STOCK" || (turn.intent === "UNKNOWN" && /어떤 종목/.test(turn.answer)),
+      tone: turn.intent === "FAILED" ? "error" : undefined });
   }
 
   function record(turn: Turn) {
@@ -606,7 +609,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
                           setInput(text);
                           inputRef.current?.focus();
                         } : undefined} />
-                    ) : <p
+                    ) : m.kind === "text" && !m.tone ? <AnswerText text={m.text} /> : <p
                       className={`text-sm leading-relaxed whitespace-pre-wrap break-words [word-break:keep-all] ${
                         m.kind === "text" && m.tone === "error" ? "text-destructive" : "text-muted-foreground"
                       }`}

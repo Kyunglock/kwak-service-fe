@@ -3,6 +3,11 @@ import { useNavigate, useSearchParams } from "react-router";
 import { kakaoLogin, guestLogin } from "@/app/services/authService";
 import { useAuth } from "@/app/contexts/AuthContext";
 
+// 서버 로그인은 성공했지만 브라우저가 쿠키를 읽지 못한 경우
+// (쿠키 차단, www 등 다른 호스트로 접속, 기기 시계 오차로 토큰이 만료로 판정)
+export const LOGIN_COOKIE_ERROR =
+  "로그인 정보를 확인할 수 없습니다. 쿠키 설정과 기기 시간을 확인한 뒤 kwaklabs.com으로 다시 접속해주세요.";
+
 export interface LoginActions {
   isKakaoLoading: boolean;
   isGuestLoading: boolean;
@@ -65,7 +70,10 @@ export function useLoginActions(): LoginActions {
 
     try {
       await guestLogin();
-      login();
+      if (!login()) {
+        setIsGuestLoading(false);
+        setErrorMessage(LOGIN_COOKIE_ERROR);
+      }
     } catch {
       setIsGuestLoading(false);
       setErrorMessage("손님 로그인에 실패했습니다. 다시 시도해주세요.");

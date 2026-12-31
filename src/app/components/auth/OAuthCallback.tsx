@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/app/contexts/AuthContext";
-import { getAccessToken } from "@/app/utils/jwt";
+import { LOGIN_COOKIE_ERROR } from "./landing/useLoginActions";
 import { Loader2 } from "lucide-react";
 
 export function OAuthCallback() {
@@ -10,13 +10,10 @@ export function OAuthCallback() {
 
   useEffect(() => {
     // 백엔드가 리다이렉트 시 쿠키에 accessToken을 설정함
-    const token = getAccessToken();
-
-    if (token) {
-      login();
+    if (login()) {
       navigate("/", { replace: true });
     } else {
-      navigate("/login?error=" + encodeURIComponent("로그인 정보를 받지 못했습니다."), { replace: true });
+      navigate("/login?error=" + encodeURIComponent(LOGIN_COOKIE_ERROR), { replace: true });
     }
   }, [login, navigate]);
 

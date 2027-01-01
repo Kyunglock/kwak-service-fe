@@ -1,30 +1,44 @@
-import { useEffect, useState } from "react";
-import api from "@/app/utils/apiClient";
-import { CatalystList, type Catalyst } from "../portfolio/CatalystList";
+import { ChevronDown, TrendingDown, TrendingUp } from "lucide-react";
+import "./purchaseCatalysts.css";
+import { useHoldingCatalysts } from "./useHoldingCatalysts";
 
 export function PurchaseCatalysts({ portfolioId, codes }: { portfolioId: number; codes: string[] }) {
-  const [rows, setRows] = useState<Catalyst[] | null>();
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setRows(undefined);
-    api.get<{ data: Catalyst[] | null }>("/api/v1/portfolios/" + portfolioId + "/briefing-catalysts",
-      { signal: controller.signal })
-      .then(({ data }) => { if (!controller.signal.aborted) setRows(data.data ?? []); })
-      .catch(() => { if (!controller.signal.aborted) setRows(null); });
-    return () => controller.abort();
-  }, [portfolioId, codes, retry]);
+  const data = useHoldingCatalysts(portfolioId, true);
+  return <HoldingCatalysts codes={codes} {...data} />;
+}
 
+export function HoldingCatalysts({ codes, rows, reload }: { codes: string[] } & ReturnType<typeof useHoldingCatalysts>) {
   return <div aria-live="polite" className="mb-4 space-y-3 text-sm">
     {rows === undefined ? <p>호재·악재를 불러오는 중이에요.</p> : rows === null ?
-      <button type="button" className="text-primary" onClick={() => setRetry(n => n + 1)}>호재·악재 다시 불러오기</button>
+      <button type="button" className="text-primary" onClick={reload}>호재·악재 다시 불러오기</button>
       : codes.map(code => {
         const items = rows.filter(row => row.ticker === code);
         const latest = items[0];
-        return <section key={code} className="rounded-xl border border-border p-3 break-words">
-          <h3 className="font-semibold">{latest?.name || code} · 호재·악재</h3>
-          {latest?.baseDt && <small className="text-muted-foreground">{latest.baseDt} 기준</small>}
-          <CatalystList items={items} state="저장된 호재·악재가 없어요." />
+        return <section key={code} className="purchase-news" aria-label={code + " 호재·악재"}>
+          <header>
+            <h3>{latest?.name || code} · 호재·악재</h3>
+            {latest?.baseDt && <time>{latest.baseDt} 기준</time>}
+          </header>
+          {!items.length && <p className="text-muted-foreground">저장된 호재·악재가 없어요.</p>}
+          {(["POSITIVE", "NEGATIVE"] as const).map(type => {
+            const group = items.filter(item => item.type === type).sort((a, b) => b.impact - a.impact);
+            if (!group.length) return null;
+            const positive = type === "POSITIVE";
+            const Icon = positive ? TrendingUp : TrendingDown;
+            return <section key={type} data-kind={type}>
+              <h4><Icon size={19} aria-hidden />{positive ? "호재" : "악재"} {group.length}건</h4>
+              {group.map((item, index) => {
+                const label = <span>
+                  <strong>{item.title}</strong>
+                  <small>영향 {["", "낮음", "보통", "높음"][item.impact] || "보통"}</small>
+                </span>;
+                return item.detail ? <details key={index}>
+                  <summary>{label}<ChevronDown size={18} aria-hidden /></summary>
+                  <p>{item.detail}</p>
+                </details> : <div key={index}>{label}</div>;
+              })}
+            </section>;
+          })}
         </section>;
       })}
   </div>;

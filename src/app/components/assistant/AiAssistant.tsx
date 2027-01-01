@@ -16,7 +16,6 @@ import { QuestionGuide } from "./QuestionGuide";
 import { AnswerText } from "./AnswerText";
 import { guideFor, isDividendAnalysisQuestion, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
-import { PurchaseCatalysts } from "./PurchaseCatalysts";
 import { MiniPortfolio } from "./MiniPortfolio";
 import { approvedIntent, overview, overviewIntent, period, type Rule } from "./overview";
 import { asksForDetail, detailRequest, newsFromTurn } from "./newsDetail";
@@ -73,7 +72,6 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
   onStatus: (status: { current: string; disabled: boolean }) => void;
   onSaved: () => void;
 }) {
-  const [bought, setBought] = useState<string[]>([]);
   const [savedCodes, setSavedCodes] = useState<string[]>([]);
   const [portfolios, setPortfolios] = useState<PortfolioResponse[]>([]);
   const [portfolioId, setPortfolioId] = useState<number>(0);
@@ -248,7 +246,6 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setActive("");
     setPanels([]);
     setShowResults(false);
-    setBought([]);
     setSavedCodes([]);
     setInput("");
     setMessages(turns.flatMap<Message>(turn => [
@@ -442,9 +439,8 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     }
   };
 
-  const handleSaved = (result: TradeConfirmResponse, codes: string[]) => {
+  const handleSaved = (result: TradeConfirmResponse) => {
     if (result.savedCount > 0) {
-      setBought(codes);
       setSavedCodes(result.results.filter(r => r.saved).map(r => r.stockCd));
       setStockStatus("loading");
       refresh((n) => n + 1);
@@ -494,7 +490,6 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           setMessages([]);
           setConversation("");
           setHistoryError(false);
-          setBought([]);
           setSavedCodes([]);
         }}
       >
@@ -737,9 +732,6 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
               </div>
             ))}
           </div>
-          {active === "보유 종목" && bought.length > 0 && (
-            <PurchaseCatalysts key={portfolioId + ":" + revision} portfolioId={portfolioId} codes={bought} />
-          )}
           {active !== "보유 종목" ? (
             <AnalysisPanel title={active} key={active + portfolioId + ":" + revision} id={portfolioId} />
           ) : stockStatus === "loading" ? (
@@ -747,7 +739,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           ) : stockStatus === "error" ? (
             <button onClick={() => refresh((n) => n + 1)}>보유 종목 다시 불러오기</button>
           ) : (
-            <MiniPortfolio holdings={holdings} savedCodes={savedCodes} prices={stockPrices} />
+            <MiniPortfolio key={portfolioId + ":" + revision} portfolioId={portfolioId} holdings={holdings} savedCodes={savedCodes} prices={stockPrices} />
           )}
         </section>
       )}

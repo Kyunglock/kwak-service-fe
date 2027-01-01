@@ -88,7 +88,7 @@ async function mockDashboard(page: import('@playwright/test').Page, account: { l
 test('초안에서는 예상 평단가만 표시하고 저장하면 보유 종목을 연다', async ({ page }) => {
   const errors = await mockDashboard(page);
   await page.route('**/portfolios/1/briefing-catalysts', r => r.fulfill({ json: { data: [
-    { ticker: 'AAPL', type: 'POSITIVE', title: '서비스 매출 증가', impact: 3, baseDt: '2026-12-24' },
+    { ticker: 'AAPL', type: 'POSITIVE', title: '서비스 매출 증가', detail: '구독 매출이 늘었습니다.', impact: 3, baseDt: '2026-12-24' },
     { ticker: 'AAPL', type: 'NEGATIVE', title: '부품 원가 부담', impact: 2, baseDt: '2026-12-24' },
     { ticker: 'NVDA', type: 'POSITIVE', title: '다른 종목 분석', impact: 3 },
   ] } }));
@@ -109,9 +109,27 @@ test('초안에서는 예상 평단가만 표시하고 저장하면 보유 종�
   await price.fill('80');
   await page.setViewportSize({ width: 375, height: 740 });
   await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.locator('.mini-total')).toBeInViewport();
+  const toggle = apple.getByRole('button');
+  await expect(toggle).toBeInViewport();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.purchase-news')).toHaveCount(0);
+  await toggle.click();
   await expect(page.getByText('서비스 매출 증가', { exact: false })).toBeInViewport();
+  const detail = page.getByText('구독 매출이 늘었습니다.');
+  await expect(detail).toBeHidden();
+  await page.locator('.purchase-news summary').first().click();
+  await expect(detail).toBeInViewport();
+  await page.locator('.purchase-news summary').first().click();
+  await expect(detail).toBeHidden();
   await expect(page.getByText('부품 원가 부담', { exact: false })).toBeVisible();
   await expect(page.getByText('다른 종목 분석', { exact: false })).toHaveCount(0);
+  const nvidia = page.getByLabel('현재 보유 종목').getByRole('button', { name: /NVDA/ });
+  await nvidia.click();
+  await expect(page.getByText('다른 종목 분석')).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await nvidia.click();
+  await expect(page.locator('.purchase-news')).toHaveCount(0);
   await expect(page.locator('.mini-book')).toBeVisible();
   await expect(page.locator('.mini-ring')).toContainText('7종목');
   await expect(page.getByLabel('현재 보유 종목').locator('li').first()).toContainText('AAPL');

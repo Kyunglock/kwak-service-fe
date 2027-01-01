@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { HoldingCatalysts } from "./PurchaseCatalysts";
+import { useHoldingCatalysts } from "./useHoldingCatalysts";
 import { useCurrency } from "@/app/contexts/CurrencyContext";
 import type { PortfolioItemResponse, StockPrice, TradeConfirmItem } from "@/app/types";
 import { CurrencyToggleButton } from "../ui/CurrencyToggleButton";
@@ -12,6 +16,7 @@ const percent = (gain: number, cost: number) =>
   cost > 0 ? (gain > 0 ? "+" : "") + (100 * gain / cost).toFixed(2) + "%" : "—";
 
 type Props = {
+  portfolioId: number;
   holdings: PortfolioItemResponse[];
   savedCodes: string[];
   prices?: Record<string, StockPrice>;
@@ -48,7 +53,10 @@ export function BuyPreview({ holdings, buys }: { holdings: PortfolioItemResponse
   ) : null;
 }
 
-export function MiniPortfolio({ holdings, savedCodes, prices }: Props) {
+export function MiniPortfolio({ portfolioId, holdings, savedCodes, prices }: Props) {
+  // undefined before first open, null when collapsed. Reuse the portfolio response across rows.
+  const [expanded, setExpanded] = useState<string | null>();
+  const catalysts = useHoldingCatalysts(portfolioId, expanded !== undefined);
   const { convert, currency } = useCurrency();
   const rows = holdings.map(p => {
     const live = prices?.[p.stockCd]?.currentPrice;
@@ -81,6 +89,44 @@ export function MiniPortfolio({ holdings, savedCodes, prices }: Props) {
           {gain > 0 ? "+" : ""}{money(gain, currency)} · {percent(gain, cost)}
         </b></div>
       </>}
+      {!rows.length ? <p>아직 보유한 종목이 없어요.</p> : <>
+        <div className="mini-line"><strong>보유 종목 {rows.length}</strong><small>거래 통화 기준</small></div>
+        <ul aria-label="현재 보유 종목">
+          {rows.map((p, i) => ({ ...p, color: colors[Math.min(i, 4)] }))
+            .sort((a, b) => Number(savedCodes.includes(b.stockCd)) - Number(savedCodes.includes(a.stockCd)))
+            .map(p => {
+            const name = p.stockNmKo || p.stockNm || p.stockCd;
+            const recent = savedCodes.includes(p.stockCd);
+            const open = expanded === p.key;
+            return <li key={p.key}>
+              <button type="button" className={recent ? "mini-position mini-buy" : "mini-position"}
+                aria-expanded={open} onClick={event => {
+                  const button = event.currentTarget;
+                  setExpanded(open ? null : p.key);
+                  if (!open) requestAnimationFrame(() => button.scrollIntoView({ block: "nearest" }));
+                }}>
+                <span className="mini-line">
+                  <strong><i style={{ background: p.color }} />{name}
+                    {name !== p.stockCd && <small> {p.stockCd}</small>}
+                    {recent && <em>저장 완료</em>}
+                  </strong>
+                  <span className="mini-quantity"><b>{qty(p.holdQty)}</b>
+                    <span>호재·악재 <ChevronDown size={15} aria-hidden /></span>
+                  </span>
+                </span>
+                <span className="mini-data">
+                  <span><small>평단가 </small>{money(p.buyPrice, p.currency)}</span>
+                  <span><small>{p.live == null ? "최근 종가" : "현재가"} </small>{p.price == null ? "—" : money(p.price, p.currency)}</span>
+                  <span style={{ color: tone(p.gain) }}><small>평가손익 </small>{p.price == null ? "—" : money(p.gain, p.currency)}</span>
+                  <b style={{ color: tone(p.gain) }}><small>수익률 </small>{p.price == null ? "—" : percent(p.gain, p.buyAmount)}</b>
+                </span>
+              </button>
+              {open && <HoldingCatalysts codes={[p.stockCd]} {...catalysts} />}
+            </li>;
+          })}
+        </ul>
+        {rows.some(p => p.price == null) && <small>시세가 없는 종목은 매수금액으로 합산합니다.</small>}
+      </>}
       {total > 0 && <div className="mini-mix" aria-label="평가금액 기준 투자 비중">
         <div className="mini-ring" style={{ background: "conic-gradient(" + stops.join(",") + ")" }}>
           <div><b>{rows.length}종목</b><small>투자 비중</small></div>
@@ -90,33 +136,6 @@ export function MiniPortfolio({ holdings, savedCodes, prices }: Props) {
           <b>{(100 * s.value / total).toFixed(1)}%</b>
         </div>)}</div>
       </div>}
-      {!rows.length ? <p>아직 보유한 종목이 없어요.</p> : <>
-        <div className="mini-line"><strong>보유 종목 {rows.length}</strong><small>거래 통화 기준</small></div>
-        <ul aria-label="현재 보유 종목">
-          {rows.map((p, i) => ({ ...p, color: colors[Math.min(i, 4)] }))
-            .sort((a, b) => Number(savedCodes.includes(b.stockCd)) - Number(savedCodes.includes(a.stockCd)))
-            .map(p => {
-            const name = p.stockNmKo || p.stockNm || p.stockCd;
-            const recent = savedCodes.includes(p.stockCd);
-            return <li key={p.key} className={recent ? "mini-buy" : undefined}>
-              <div className="mini-line">
-                <strong><i style={{ background: p.color }} />{name}
-                  {name !== p.stockCd && <small> {p.stockCd}</small>}
-                  {recent && <em>저장 완료</em>}
-                </strong>
-                <b>{qty(p.holdQty)}</b>
-              </div>
-              <div className="mini-data">
-                <span><small>평단가 </small>{money(p.buyPrice, p.currency)}</span>
-                <span><small>{p.live == null ? "최근 종가" : "현재가"} </small>{p.price == null ? "—" : money(p.price, p.currency)}</span>
-                <span style={{ color: tone(p.gain) }}><small>평가손익 </small>{p.price == null ? "—" : money(p.gain, p.currency)}</span>
-                <b style={{ color: tone(p.gain) }}><small>수익률 </small>{p.price == null ? "—" : percent(p.gain, p.buyAmount)}</b>
-              </div>
-            </li>;
-          })}
-        </ul>
-        {rows.some(p => p.price == null) && <small>시세가 없는 종목은 매수금액으로 합산합니다.</small>}
-      </>}
     </div>
   );
 }

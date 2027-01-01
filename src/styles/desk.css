@@ -169,29 +169,12 @@
 }
 .ai-welcome > * { flex-shrink: 0; }
 .ai-suggestions { margin-top: 18px; }
-.ai-topics {
-  display: flex;
-  gap: 20px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 12px;
-}
-.ai-topics button {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--muted-foreground);
-  padding: 10px 2px;
-  border-bottom: 2px solid transparent;
-}
-.ai-topics button[aria-pressed='true'] {
-  color: var(--primary);
-  border-color: currentColor;
-  font-weight: 700;
-}
-.ai-questions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
+.ai-welcome > * { width: min(100%, 640px); align-self: center; }
+.ai-welcome .ai-composer { display: flex; align-items: center; padding: 8px 0; border-color: var(--primary); }
+.ai-welcome .ai-composer textarea { min-height: 0; height: 56px; font-size: 16px; padding-block: 15px; }
+.ai-welcome .ai-composer > div { padding-bottom: 0; }
+.ai-welcome .ai-composer button { border-radius: 50%; width: 40px; height: 40px; }
+.ai-questions { display: grid; gap: 3px; }
 .ai-questions button {
   display: flex;
   justify-content: space-between;
@@ -203,7 +186,7 @@
   font-size: 14px;
   text-align: left;
   word-break: keep-all;
-  background: var(--muted);
+  overflow-wrap: anywhere;
   border-radius: 10px;
 }
 .ai-questions button svg { color: var(--primary); flex-shrink: 0; }
@@ -330,10 +313,8 @@
     border-radius: 9px;
   }
   .ai-suggestions { margin-top: 8px; }
-  .ai-topics { margin-bottom: 8px; }
-  .ai-topics button { padding: 9px 1px; }
   .ai-questions button { font-size: 13px; padding: 8px 10px; }
-  .ai-questions button svg { display: none; }
+  .ai-welcome .ai-composer textarea { padding-block: 6px; height: 55px; }
   .ai-welcome:has(textarea:focus) .ai-suggestions { display: none; }
   .ai-split { grid-template-rows: none; }
   .ai-questions button { text-wrap: balance; }
@@ -406,9 +387,7 @@
   @media (max-height: 540px) {
     .ai-welcome textarea { height: 48px; }
     .ai-questions button { min-height: 40px; padding: 5px 8px; }
-    .ai-welcome h2 {
-      display: none;
-    }
+    .ai-welcome h2 { font-size: 18px; margin-bottom: 6px; }
     .ai-split .ai-examples {
       display: none;
     }

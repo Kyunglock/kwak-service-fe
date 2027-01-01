@@ -3,6 +3,7 @@ import { ArrowUpRight, ArrowUp, ExternalLink, Loader2, TriangleAlert, X } from "
 import type {
   MarketQuestionFollowUp,
   MarketQuestionSource,
+  TransactionResponse,
   PortfolioResponse,
   PortfolioItemResponse,
   TradeConfirmResponse,
@@ -26,15 +27,11 @@ import { appendTurn, conversationPath, type OverviewContext, type Turn } from "@
 import type { StockPrice } from "@/app/types";
 
 import { loadReview } from "./loadReview";
-import { starters, prompts, reviewTopic, type Topic } from "./portfolioReview";
+import { type Point, prompts, reviewTopic, type Topic } from "./portfolioReview";
 import { asksReceivedDividends } from "./receivedDividends";
 import { AnalysisPanel } from "./AnalysisPanel";
 
-const questionGroups = [
-  { title: "내 투자", items: ["지금까지 배당금 얼마 받았어?", starters[2], starters[4], "보유 종목의 오늘 뉴스 요약해줘"] },
-  { title: "가상 투자", items: [starters[1], "QQQ에 투자했다면?", starters[0]] },
-  { title: "투자 점검", items: [starters[3], "연간 예상 배당금은 얼마야?", "투자 성향을 점검해 줘", "리밸런싱 제안해줘"] },
-];
+import { exampleReturn, firstExamples, holdingExamples, purchaseStart, purchaseValue, simulation, type Purchase, type Suggestion } from "./welcome";
 
 type Message =
   | { id: string; role: "user"; text: string }
@@ -160,6 +157,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     getPortfolioDetail(portfolioId)
       .then((r) => {
         if (!valid) return;
+        setTrades(r.data.data.transactions ?? []);
         setStocks(r.data.data.positions ?? []);
         setStockStatus("ready");
       })
@@ -172,7 +170,16 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
       valid = false;
     };
   }, [portfolioId, revision]);
-  const [group, setGroup] = useState(0);
+  const [trades, setTrades] = useState<TransactionResponse[]>([]);
+  const [purchase, setPurchase] = useState<Purchase>();
+  const [invalid, setInvalid] = useState(false);
+  const first = stockStatus === "ready" && !holdings.length && !scope;
+  function changePurchase(next?: Purchase) {
+    setPurchase(next);
+    setInvalid(false);
+    setInput("");
+    inputRef.current?.focus();
+  }
   const [topic, setTopic] = useState<Topic>();
   const latest = messages[messages.length - 1];
   const showGuide = latest?.role === "assistant" && latest.kind === "text" && latest.guide;
@@ -230,7 +237,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setHistoryError(false);
     setTopic(turns.reduce<Topic | undefined>((prev, turn) =>
       reviewTopic(turn.question, prev) ?? (asksReceivedDividends(turn.question) ? "dividend" : undefined), undefined));
-    setGroup(0);
+    setPurchase(undefined);
     setScope(last?.scope || "");
     const available = !last?.portfolioId || portfolios.some(p => p.portfolioId === last.portfolioId);
     setContext(available ? last?.context : undefined);
@@ -249,8 +256,30 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
   }, [selection, portfolioLoaded, portfolios]);
   const send = async (overrideText?: string, requestedNews?: NewsRequest) => {
     if (pending) return;
-    const text = (overrideText ?? input).trim();
+    let text = (overrideText ?? input).trim();
     if (!text) return;
+    if (!messages.length && !scope && !requestedNews && portfolioId) {
+      if (purchase) {
+        const value = purchaseValue(text, purchase);
+        if (!value) {
+          setInvalid(true);
+          inputRef.current?.focus();
+          return;
+        }
+        if (!purchase.qty) return changePurchase({ ...purchase, qty: value });
+        text = purchase.name + " " + purchase.qty + "주 " + value + "에 매수";
+        setPurchase(undefined);
+      } else {
+        const next = purchaseStart(text, first);
+        if (next) {
+          const holding = holdings.find(p => p.stockCd === next.name || p.stockNmKo === next.name);
+          if (holding) next.name = holding.stockCd;
+          if (holding?.currency === "USD" || next.name === "애플") next.currency = "달러";
+          if (holding?.currency === "KRW" || next.name === "삼성전자") next.currency = "원";
+          return changePurchase(next);
+        }
+      }
+    }
     const detail = requestedNews ?? detailRequest(text, lastNews, holdings);
     const route = routeInput({ text, hasFollowUp: !!followUp });
     const rule = route === "trade" ? undefined : approvedIntent(text, rules);
@@ -315,6 +344,13 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setPending(true);
 
     try {
+      if (text === simulation) {
+        const res = await api.get<{ data: Point[] }>("/api/v1/stocks/price/history/batch",
+          { params: { codes: "NVDA", years: 2 } });
+        const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+        reply({ question: text, answer: exampleReturn(res.data.data, today), intent: "PERIOD_RETURN" });
+        return;
+      }
       if (detail) {
         const { data: { data } } = await askMarketQuestion(detail.query, null,
           detail.holdings ? portfolioId : undefined, undefined, detail);
@@ -438,7 +474,9 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         disabled={pending}
         value={portfolioId}
         onChange={(e) => {
-          setGroup(0);
+          setPurchase(undefined);
+          setInput("");
+          setStockStatus("loading");
           setPortfolioId(Number(e.target.value));
           setScope("");
           setStocks([]);
@@ -470,6 +508,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           setLastNews(undefined);
           setContext(undefined);
           setTopic(undefined);
+          if (purchase) changePurchase();
           setScope(e.target.value);
           setFollowUp(null);
         }}
@@ -485,6 +524,11 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
   );
   const isEmpty = messages.length === 0;
 
+  const suggestions: Suggestion[] = !isEmpty || purchase ? [] : scope || first
+    ? (scope ? examples : firstExamples).map(question => ({ question }))
+    : stockStatus === "ready" ? holdingExamples(holdings, trades, stockPrices) : [];
+  const hint = purchase?.qty ? "주당 가격" + (purchase.currency ? " (" + purchase.currency + ")" : " (원 또는 달러)")
+    : purchase ? "예) 10주" : first ? "종목 이름만 입력해도 돼요" : "매매를 기록하거나 질문해 보세요";
   const composer = (
     <div className="space-y-2">
 
@@ -511,14 +555,14 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           ref={inputRef}
           aria-label="메시지 입력"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => { setInput(e.target.value); setInvalid(false); }}
           onKeyDown={handleKeyDown}
           rows={2}
           maxLength={2000}
           disabled={pending}
           placeholder={
             (followUp && FOLLOW_UP_HINTS[followUp.awaiting]?.placeholder) ||
-            "매매 내역이나 질문을 입력하세요."
+            (isEmpty ? hint : "매매 내역이나 질문을 입력하세요.")
           }
           className="w-full bg-transparent px-4 pt-3 pb-1 text-sm text-foreground placeholder-faint-foreground resize-none focus:outline-none disabled:opacity-60"
         />
@@ -567,28 +611,28 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         {isEmpty ? (
           /* 빈 화면 — 입력창을 가운데 두고 예시를 보여준다 */
           <div className="ai-welcome flex-1 flex flex-col min-h-0 overflow-y-auto">
-            <h2 className="text-center text-3xl font-bold mb-5">AI 어시스턴트</h2>
+            <h2 aria-live="polite" className="text-center text-3xl font-bold mb-5">
+              {purchase ? <><span className="text-primary">{purchase.name} {purchase.qty && purchase.qty + "주"}</span><br />
+                {purchase.qty ? "한 주에 얼마였나요?" : "몇 주 샀나요?"}</>
+                : first ? "어떤 주식을 샀나요?" : "오늘은 무엇이 궁금하세요?"}
+            </h2>
             {composer}
-
-            <div className="ai-suggestions">
-              {!scope && (
-                <div className="ai-topics" role="group" aria-label="추천 질문 주제">
-                  {questionGroups.map(({ title }, i) => (
-                    <button type="button" key={title} aria-pressed={group === i} onClick={() => setGroup(i)}>
-                      {title}
-                    </button>
-                  ))}
-                </div>
-              )}
+            {purchase ? <>
+              {invalid && <p role="alert" className="text-center text-sm text-destructive mt-2">
+                {purchase.qty ? "주당 가격을 입력해 주세요. 예) 7만원, 230달러" : "수량을 입력해 주세요. 예) 10주"}
+              </p>}
+              <button className="mx-auto mt-4 text-sm text-muted-foreground" onClick={() => changePurchase()}>처음으로</button>
+            </> : <div className="ai-suggestions">
               <div className="ai-questions" role="group" aria-label="추천 질문">
-                {(scope ? examples : questionGroups[group].items).map(question => (
-                  <button key={question} type="button" disabled={pending} onClick={() => send(question)}>
+                {suggestions.map(({ question, purchase: next }) => (
+                  <button key={question} type="button" disabled={pending}
+                    onClick={() => next ? changePurchase(next) : void send(question)}>
                     {question}
-                    <ArrowUpRight size={15} aria-hidden="true" />
+                    <ArrowUpRight size={16} aria-hidden="true" />
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
           </div>
         ) : (
           <div ref={chatRef} className="ai-chat flex flex-col flex-1 overflow-y-auto min-h-0">

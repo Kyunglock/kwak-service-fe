@@ -120,8 +120,8 @@ test('휴대폰에서 대화와 분석 결과를 전환하고 작성 중인 내�
   await page.setViewportSize({ width: 375, height: 740 });
   await page.goto('/?tab=assistant');
   await expect(page.getByLabel('분석 대상')).toBeVisible();
-  await page.getByRole('button', { name: '투자 점검', exact: true }).click();
-  await page.getByRole('button', { name: '연간 예상 배당금은 얼마야?' }).click();
+  await page.getByLabel('메시지 입력').fill('연간 예상 배당금은 얼마야?');
+  await page.getByLabel('메시지 입력').press('Enter');
   await expect(page.getByRole('heading', { name: '연간 예상 배당금' })).toBeVisible();
   await expect(page.locator('textarea')).toBeHidden();
   await page.getByRole('button', { name: '대화', exact: true }).click();
@@ -506,7 +506,6 @@ test('포트폴리오 비교 후 QQQ와 매수일별 후속 질문을 이어간�
   });
   await page.goto('/?tab=assistant');
   await expect(page.getByLabel('기록할 포트폴리오')).toBeVisible();
-  await page.getByRole('button', { name: '가상 투자' }).click();
   await page.getByRole('button', { name: 'S&P500에 투자했다면?' }).click();
   await expect(page.getByText('SPY 평가액 $6,160.00')).toBeVisible();
   await page.getByRole('button', { name: '그럼 QQQ는?' }).click();
@@ -529,8 +528,8 @@ test('휴대폰 혼합 통화 계좌에서 전체 손익과 환차익을 구분�
   await page.route('https://api.frankfurter.dev/**', r => r.fulfill({ json: { rates: { '2025-01-02': { KRW: 1300 }, [today]: { KRW: 1400 } } } }));
   await page.goto('/?tab=assistant');
   await expect(page.getByLabel('기록할 포트폴리오')).toBeVisible();
-  await expect(page.getByRole('button', { name: '배당과 환차익을 포함한 총손익은?' })).toBeInViewport();
-  await page.getByRole('button', { name: '배당과 환차익을 포함한 총손익은?' }).click();
+  await page.getByLabel('메시지 입력').fill('배당과 환차익을 포함한 총손익은?');
+  await page.getByLabel('메시지 입력').press('Enter');
   await expect(page.getByText('전체 누적 손익 추정 ₩25,000')).toBeVisible();
   await expect.poll(() => page.getByText('전체 누적 손익 추정 ₩25,000').evaluate(el => Math.round(el.getBoundingClientRect().top - el.parentElement!.parentElement!.getBoundingClientRect().top))).toBeGreaterThanOrEqual(0);
   await page.getByRole('button', { name: '환차익만 보여줘' }).click();
@@ -539,7 +538,7 @@ test('휴대폰 혼합 통화 계좌에서 전체 손익과 환차익을 구분�
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test('추천 질문 주제를 바꾸거나 분석을 열어도 화면 아래로 빈 페이지가 생기지 않는다', async ({ page }) => {
+test('맞춤 질문을 보거나 분석을 열어도 화면 아래로 빈 페이지가 생기지 않는다', async ({ page }) => {
   await mockDashboard(page);
   await page.goto('/?tab=assistant');
   const questions = page.getByRole('group', { name: '추천 질문', exact: true });
@@ -556,10 +555,11 @@ test('추천 질문 주제를 바꾸거나 분석을 열어도 화면 아래로 
     await expect(questions.getByRole('button').last()).toBeInViewport({ ratio: 1 });
     await checkPage();
   }
-  await page.getByRole('button', { name: '가상 투자' }).click();
-  await expect(questions.getByRole('button')).toHaveCount(3);
-  await page.getByRole('button', { name: '투자 점검' }).click();
-  await questions.getByRole('button', { name: '연간 예상 배당금은 얼마야?' }).click();
+  await questions.getByRole('button', { name: 'AMD 1주 더 샀어' }).click();
+  await expect(page.getByRole('heading', { name: /한 주에 얼마/ })).toBeVisible();
+  await page.getByRole('button', { name: '처음으로' }).click();
+  await page.getByLabel('메시지 입력').fill('연간 예상 배당금은 얼마야?');
+  await page.getByLabel('메시지 입력').press('Enter');
   await expect(page.getByText('연간 예상 배당금', { exact: true })).toBeVisible();
   await checkPage();
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -1419,4 +1419,25 @@ test('보유 종목 호재·악재가 있으면 등락이 없어도 브리핑하
   await button('브리핑').click();
   await expect(page.locator('.brief-panel nav button')).toHaveCount(1);
   await expect(page.locator('.brief-panel footer')).toContainText('내역에 저장됨');
+});
+
+test('빈 계좌에서 종목과 수량, 단가를 모은 후에만 초안을 요청한다', async ({ page }) => {
+  await mockDashboard(page);
+  await page.route('**/portfolios/1/detail', r => r.fulfill({ json: { data: { positions: [], transactions: [] } } }));
+  const requests: string[] = [];
+  page.on('request', req => {
+    if (req.url().includes('/trades/capture/')) requests.push(req.postDataJSON().text);
+  });
+  await page.goto('/?tab=assistant');
+  await expect(page.getByText('어떤 주식을 샀나요?')).toBeVisible();
+  const input = page.getByLabel('메시지 입력');
+  for (const text of ['삼성전자', '10주', '0']) {
+    await input.fill(text);
+    await input.press('Enter');
+  }
+  await expect(page.getByRole('alert')).toContainText('주당 가격');
+  expect(requests).toEqual([]);
+  await input.fill('7만원');
+  await input.press('Enter');
+  await expect.poll(() => requests).toEqual(['삼성전자 10주 70000원에 매수']);
 });

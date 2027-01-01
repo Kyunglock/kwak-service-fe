@@ -1464,7 +1464,7 @@ test('빈 계좌에서 종목과 수량, 단가를 모은 후에만 초안을 �
     if (req.url().includes('/trades/capture/')) requests.push(req.postDataJSON().text);
   });
   await page.goto('/?tab=assistant');
-  await expect(page.getByText('어떤 종목이 궁금하세요?')).toBeVisible();
+  await expect(page.getByText('어떤 종목을 기록할까요?')).toBeVisible();
   const input = page.getByLabel('메시지 입력');
   for (const text of ['삼성전자', '10주', '0']) {
     await input.fill(text);
@@ -1493,20 +1493,27 @@ test('매도 후 남은 보유 종목의 호재·악재를 한 번에 조회하�
   await expect(page.locator('.purchase-news')).toHaveCount(0);
 });
 
-test('보유하지 않은 종목을 조회해도 매매 초안이나 거래가 생기지 않는다', async ({ page }) => {
+test('저장 전에는 종목명 입력과 매수 초안에서 호재·악재를 조회하지 않는다', async ({ page }) => {
   await mockDashboard(page);
-  const trades: string[] = [];
-  page.on('request', r => { if (r.url().includes('/trades/capture/')) trades.push(r.url()); });
-  await page.route('**/portfolios/stock-catalysts?*', r => r.fulfill({ json: { data: {
-    stock: { stockCd: 'TSLA', stockNm: '테슬라', candidates: [] },
-    items: [{ ticker: 'TSLA', name: '테슬라', type: 'POSITIVE', title: '신차 출시', impact: 3 }],
-  } } }));
+  await page.route('**/portfolios/1/detail', r => r.fulfill({ json: { data: { positions: [], transactions: [] } } }));
+  const requests: string[] = [];
+  page.on('request', r => { if (r.url().includes('-catalysts')) requests.push(r.url()); });
   await page.goto('/?tab=assistant');
-  await expect(page.getByLabel('분석 대상').locator('option[value="AAPL"]')).toHaveCount(1);
+  await expect(page.getByText('어떤 종목을 기록할까요?')).toBeVisible();
   const input = page.getByLabel('메시지 입력');
-  await input.fill('테슬라');
-  await input.press('Enter');
-  await expect(page.getByText('신차 출시')).toBeVisible();
-  await page.getByRole('button', { name: '처음으로' }).click();
-  expect(trades).toEqual([]);
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.getByRole('button', { name: '애플', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '몇 주를 샀나요?' })).toBeVisible();
+  await page.getByRole('button', { name: '5주', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '한 주에 얼마를 냈나요?' })).toBeVisible();
+  await expect(input).toHaveAttribute('placeholder', '예) 230달러');
+  await page.getByRole('button', { name: '수량 수정' }).click();
+  await expect(input).toHaveValue('5');
+  for (const text of ['2주', '80달러']) {
+    await input.fill(text);
+    await input.press('Enter');
+  }
+  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeVisible();
+  await expect(page.getByText(/호재·악재/)).toHaveCount(0);
+  expect(requests).toEqual([]);
 });

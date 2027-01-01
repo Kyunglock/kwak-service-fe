@@ -4,7 +4,7 @@ import { starters, type Point } from "./portfolioReview";
 export type Purchase = { name: string; qty?: string; currency?: string };
 export const simulation = "1년 전 엔비디아 1주를 샀다면?";
 export type Suggestion = { question: string; purchase?: Purchase };
-export const firstExamples = ["삼성전자 10주 샀어", "애플 호재·악재", simulation];
+export const firstExamples = ["삼성전자", "애플", "엔비디아"];
 
 export function purchaseStart(text: string, empty: boolean): Purchase | undefined {
   const match = text.match(/^([가-힣A-Za-z0-9.&-]+)\s+(\d+(?:\.\d+)?)\s*주\s*(?:더\s*)?(?:샀어|매수)(?:요)?$/);

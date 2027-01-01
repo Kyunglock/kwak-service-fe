@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { StockCatalysts } from "./StockCatalysts";
 import { BuyPreview } from "./MiniPortfolio";
 import { Input } from "@/app/components/ui/form/input";
 import { Label } from "@/app/components/ui/form/label";
@@ -294,6 +295,8 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
         })}
       </div>
 
+      {[...new Set(rows.filter(r => r.include && r.transType === "BUY").map(r => r.stockCd.trim()).filter(Boolean))].map(code =>
+        <DraftAnalysis key={code} code={code} />)}
       <BuyPreview holdings={holdings} buys={items} />
       {error && <p className="text-sm text-destructive">{error}</p>}
 
@@ -315,4 +318,12 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
       </div>
     </div>
   );
+}
+
+function DraftAnalysis({ code }: { code: string }) {
+  const [open, setOpen] = useState(false);
+  return <details className="my-3" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary className="cursor-pointer text-sm font-semibold text-primary">{code} 호재·악재 보기</summary>
+    {open && <StockCatalysts query={code} />}
+  </details>;
 }

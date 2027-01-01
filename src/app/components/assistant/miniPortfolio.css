@@ -50,10 +50,22 @@
 .mini-book li { border-top: 1px solid var(--border); }
 .mini-pnl { margin-bottom: 22px; }
 .mini-position { width: 100%; display: block; padding: 14px 12px; text-align: left; border-radius: 10px; cursor: pointer; }
-.mini-position:hover, .mini-position[aria-expanded="true"] { background: var(--accent); }
+.mini-position:enabled:hover, .mini-position[aria-expanded="true"] { background: var(--accent); }
 .mini-position:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .mini-quantity, .mini-quantity > span { display: inline-flex; align-items: center; gap: 8px; }
-.mini-quantity > span { color: var(--primary); font-size: 12px; gap: 3px; }
+.mini-position:disabled { cursor: default; opacity: 1; }
+.mini-quantity { margin-left: auto; }
+.mini-quantity .mini-issues { color: var(--muted-foreground); font-size: 12px; gap: 4px; }
+.mini-issues [data-kind] {
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--issue-tone) 72%, var(--foreground));
+  background: color-mix(in srgb, var(--issue-tone) 10%, var(--card));
+}
+.mini-issues [data-kind="positive"] { --issue-tone: var(--up); }
+.mini-issues [data-kind="negative"] { --issue-tone: var(--down); }
+.mini-position:enabled .mini-issues { color: var(--primary); }
 .mini-position[aria-expanded="true"] svg { transform: rotate(180deg); }
 .mini-book li > [aria-live] { margin: 12px 4px 18px; }
 .mini-book .purchase-news { margin-bottom: 0; }

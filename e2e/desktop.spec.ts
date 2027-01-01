@@ -112,6 +112,11 @@ test('초안에서는 예상 평단가만 표시하고 저장하면 보유 종�
   await expect(page.locator('.mini-total')).toBeInViewport();
   const toggle = apple.getByRole('button');
   await expect(toggle).toBeInViewport();
+  await expect(toggle).toContainText('호재 1건');
+  await expect(toggle).toContainText('악재 1건');
+  const empty = page.getByLabel('현재 보유 종목').getByRole('button', { name: /MSFT/ });
+  await expect(empty).toContainText('호재·악재 없음');
+  await expect(empty).toBeDisabled();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('.purchase-news')).toHaveCount(0);
   await toggle.click();
@@ -125,6 +130,8 @@ test('초안에서는 예상 평단가만 표시하고 저장하면 보유 종�
   await expect(page.getByText('부품 원가 부담', { exact: false })).toBeVisible();
   await expect(page.getByText('다른 종목 분석', { exact: false })).toHaveCount(0);
   const nvidia = page.getByLabel('현재 보유 종목').getByRole('button', { name: /NVDA/ });
+  await expect(nvidia).toContainText('호재 1건');
+  await expect(nvidia).not.toContainText('악재');
   await nvidia.click();
   await expect(page.getByText('다른 종목 분석')).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -1457,7 +1464,7 @@ test('빈 계좌에서 종목과 수량, 단가를 모은 후에만 초안을 �
     if (req.url().includes('/trades/capture/')) requests.push(req.postDataJSON().text);
   });
   await page.goto('/?tab=assistant');
-  await expect(page.getByText('어떤 주식을 샀나요?')).toBeVisible();
+  await expect(page.getByText('어떤 종목이 궁금하세요?')).toBeVisible();
   const input = page.getByLabel('메시지 입력');
   for (const text of ['삼성전자', '10주', '0']) {
     await input.fill(text);
@@ -1470,7 +1477,7 @@ test('빈 계좌에서 종목과 수량, 단가를 모은 후에만 초안을 �
   await expect.poll(() => requests).toEqual(['삼성전자 10주 70000원에 매수']);
 });
 
-test('초안을 매도로 바꿔 저장하면 매수 호재·악재를 조회하지 않는다', async ({ page }) => {
+test('매도 후 남은 보유 종목의 호재·악재를 한 번에 조회하고 자동으로 펼치지 않는다', async ({ page }) => {
   await mockDashboard(page);
   let loads = 0;
   page.on('request', req => { if (req.url().includes('/briefing-catalysts')) loads++; });
@@ -1482,5 +1489,24 @@ test('초안을 매도로 바꿔 저장하면 매수 호재·악재를 조회하
   await page.locator('select:has(option[value="SELL"])').selectOption('SELL');
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.locator('.mini-book')).toBeVisible();
-  expect(loads).toBe(0);
+  await expect.poll(() => loads).toBe(1);
+  await expect(page.locator('.purchase-news')).toHaveCount(0);
+});
+
+test('보유하지 않은 종목을 조회해도 매매 초안이나 거래가 생기지 않는다', async ({ page }) => {
+  await mockDashboard(page);
+  const trades: string[] = [];
+  page.on('request', r => { if (r.url().includes('/trades/capture/')) trades.push(r.url()); });
+  await page.route('**/portfolios/stock-catalysts?*', r => r.fulfill({ json: { data: {
+    stock: { stockCd: 'TSLA', stockNm: '테슬라', candidates: [] },
+    items: [{ ticker: 'TSLA', name: '테슬라', type: 'POSITIVE', title: '신차 출시', impact: 3 }],
+  } } }));
+  await page.goto('/?tab=assistant');
+  await expect(page.getByLabel('분석 대상').locator('option[value="AAPL"]')).toHaveCount(1);
+  const input = page.getByLabel('메시지 입력');
+  await input.fill('테슬라');
+  await input.press('Enter');
+  await expect(page.getByText('신차 출시')).toBeVisible();
+  await page.getByRole('button', { name: '처음으로' }).click();
+  expect(trades).toEqual([]);
 });

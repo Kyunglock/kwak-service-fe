@@ -54,9 +54,14 @@ export function BuyPreview({ holdings, buys }: { holdings: PortfolioItemResponse
 }
 
 export function MiniPortfolio({ portfolioId, holdings, savedCodes, prices }: Props) {
-  // undefined before first open, null when collapsed. Reuse the portfolio response across rows.
-  const [expanded, setExpanded] = useState<string | null>();
-  const catalysts = useHoldingCatalysts(portfolioId, expanded !== undefined);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const catalysts = useHoldingCatalysts(portfolioId, holdings.length > 0);
+  const counts = new Map<string, { POSITIVE: number; NEGATIVE: number }>();
+  for (const item of catalysts.rows ?? []) {
+    const count = counts.get(item.ticker) ?? { POSITIVE: 0, NEGATIVE: 0 };
+    count[item.type]++;
+    counts.set(item.ticker, count);
+  }
   const { convert, currency } = useCurrency();
   const rows = holdings.map(p => {
     const live = prices?.[p.stockCd]?.currentPrice;
@@ -97,10 +102,13 @@ export function MiniPortfolio({ portfolioId, holdings, savedCodes, prices }: Pro
             .map(p => {
             const name = p.stockNmKo || p.stockNm || p.stockCd;
             const recent = savedCodes.includes(p.stockCd);
-            const open = expanded === p.key;
+            const count = counts.get(p.stockCd);
+            const open = !!count && expanded === p.key;
             return <li key={p.key}>
               <button type="button" className={recent ? "mini-position mini-buy" : "mini-position"}
-                aria-expanded={open} onClick={event => {
+                disabled={!count && catalysts.rows !== null}
+                aria-expanded={count ? open : undefined} onClick={event => {
+                  if (catalysts.rows === null) return catalysts.reload();
                   const button = event.currentTarget;
                   setExpanded(open ? null : p.key);
                   if (!open) requestAnimationFrame(() => button.scrollIntoView({ block: "nearest" }));
@@ -111,7 +119,14 @@ export function MiniPortfolio({ portfolioId, holdings, savedCodes, prices }: Pro
                     {recent && <em>저장 완료</em>}
                   </strong>
                   <span className="mini-quantity"><b>{qty(p.holdQty)}</b>
-                    <span>호재·악재 <ChevronDown size={15} aria-hidden /></span>
+                    <span className="mini-issues">
+                      {count ? <>
+                        {count.POSITIVE > 0 && <span data-kind="positive">호재 {count.POSITIVE}건</span>}
+                        {count.NEGATIVE > 0 && <span data-kind="negative">악재 {count.NEGATIVE}건</span>}
+                        <ChevronDown size={15} aria-hidden />
+                      </> : catalysts.rows === undefined ? "호재·악재 조회 중" :
+                        catalysts.rows === null ? "조회 실패 · 재시도" : "호재·악재 없음"}
+                    </span>
                   </span>
                 </span>
                 <span className="mini-data">

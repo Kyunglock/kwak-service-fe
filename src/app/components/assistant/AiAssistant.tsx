@@ -16,6 +16,7 @@ import { QuestionGuide } from "./QuestionGuide";
 import { AnswerText } from "./AnswerText";
 import { guideFor, isDividendAnalysisQuestion, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
+import { StockCatalysts } from "./StockCatalysts";
 import { MiniPortfolio } from "./MiniPortfolio";
 import { approvedIntent, overview, overviewIntent, period, type Rule } from "./overview";
 import { asksForDetail, detailRequest, newsFromTurn } from "./newsDetail";
@@ -258,7 +259,18 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     if (pending) return;
     let text = (overrideText ?? input).trim();
     if (!text) return;
-    if (!messages.length && !scope && !requestedNews && portfolioId) {
+    if (!messages.length && !requestedNews && !purchase) {
+      const lookup = text.match(/^(.{1,60}?)\s*(?:호재(?:\s*[·,와/]?\s*악재)?|악재)(?:\s*(?:알려줘|보여줘))?[?？]?$/);
+      const name = lookup?.[1].trim() || (!scope && purchaseStart(text, true)?.name === text ? text : "");
+      if (name) {
+        inputRef.current?.blur();
+        setInput("");
+        setInvalid(false);
+        setPurchase({ name });
+        return;
+      }
+    }
+    if (!messages.length && (!scope || purchase) && !requestedNews && portfolioId) {
       if (purchase) {
         const value = purchaseValue(text, purchase);
         if (!value) {
@@ -266,7 +278,8 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           inputRef.current?.focus();
           return;
         }
-        if (!purchase.qty) return changePurchase({ ...purchase, qty: value });
+        if (!purchase.qty) return changePurchase({ ...purchase, qty: value,
+          currency: purchase.name === "애플" ? "달러" : purchase.name === "삼성전자" ? "원" : undefined });
         text = purchase.name + " " + purchase.qty + "주 " + value + "에 매수";
         setPurchase(undefined);
       } else {
@@ -528,7 +541,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     ? (scope ? examples : firstExamples).map(question => ({ question }))
     : stockStatus === "ready" ? holdingExamples(holdings, trades, stockPrices) : [];
   const hint = purchase?.qty ? "주당 가격" + (purchase.currency ? " (" + purchase.currency + ")" : " (원 또는 달러)")
-    : purchase ? "예) 10주" : first ? "종목 이름만 입력해도 돼요" : "매매를 기록하거나 질문해 보세요";
+    : purchase ? "매수했다면 수량 입력 (예: 10주)" : scope ? "매매를 기록하거나 질문해 보세요" : "종목명으로 호재·악재 조회 또는 매매 기록";
   const composer = (
     <div className="space-y-2">
 
@@ -611,16 +624,23 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         {isEmpty ? (
           /* 빈 화면 — 입력창을 가운데 두고 예시를 보여준다 */
           <div className="ai-welcome flex-1 flex flex-col min-h-0 overflow-y-auto">
-            <h2 aria-live="polite" className="text-center text-3xl font-bold mb-5">
+            {purchase && !purchase.qty ? (
+              <div className="mb-4">
+                <StockCatalysts key={purchase.name} query={purchase.name} onSelect={name => setPurchase({ name })} />
+              </div>
+            ) : <h2 aria-live="polite" className="text-center text-3xl font-bold mb-5">
               {purchase ? <><span className="text-primary">{purchase.name} {purchase.qty && purchase.qty + "주"}</span><br />
                 {purchase.qty ? "한 주에 얼마였나요?" : "몇 주 샀나요?"}</>
-                : first ? "어떤 주식을 샀나요?" : "오늘은 무엇이 궁금하세요?"}
-            </h2>
+                : first ? "어떤 종목이 궁금하세요?" : "오늘은 무엇이 궁금하세요?"}
+            </h2>}
             {composer}
             {purchase ? <>
               {invalid && <p role="alert" className="text-center text-sm text-destructive mt-2">
                 {purchase.qty ? "주당 가격을 입력해 주세요. 예) 7만원, 230달러" : "수량을 입력해 주세요. 예) 10주"}
               </p>}
+              {purchase.qty && <div className="mt-4">
+                <StockCatalysts key={purchase.name} query={purchase.name} onSelect={name => setPurchase({ ...purchase, name })} />
+              </div>}
               <button className="mx-auto mt-4 text-sm text-muted-foreground" onClick={() => changePurchase()}>처음으로</button>
             </> : <div className="ai-suggestions">
               <div className="ai-questions" role="group" aria-label="추천 질문">

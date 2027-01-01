@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowUp, Loader2, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/overlay/dialog";
+import { PurchaseCatalysts } from "../assistant/PurchaseCatalysts";
 import { TradeDraftCard } from "@/app/components/assistant/TradeDraftCard";
 import { captureTradeText } from "@/app/services/tradeCaptureService";
 import type { PortfolioItemResponse, TradeDraftResponse } from "@/app/types";
@@ -18,6 +19,7 @@ export function TradeAssistantDialog({ portfolioId, portfolioName, holdings, onC
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
+  const [bought, setBought] = useState<string[]>([]);
   const [draft, setDraft] = useState<TradeDraftResponse>();
 
   async function analyze() {
@@ -48,10 +50,13 @@ export function TradeAssistantDialog({ portfolioId, portfolioName, holdings, onC
         </DialogHeader>
         {draft ? (
           <>
-            <p className="text-sm break-words">{notice}</p>
-            <TradeDraftCard draft={draft} holdings={holdings} onSaved={result => {
+            {notice && <p className="text-sm break-words">{notice}</p>}
+            {bought.length > 0 && <PurchaseCatalysts portfolioId={portfolioId} codes={bought} />}
+            <TradeDraftCard draft={draft} holdings={holdings} onSaved={(result, codes) => {
               if (result.savedCount) onSaved();
-              if (!result.failedCount) onClose();
+              if (codes.length) setBought(prev => [...new Set([...prev, ...codes])]);
+              if (!result.failedCount && !codes.length && !bought.length) onClose();
+              else if (!result.failedCount) setNotice("");
               else setNotice("저장하지 못한 항목을 수정한 뒤 다시 저장해 주세요.");
             }} />
           </>

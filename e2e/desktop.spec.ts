@@ -45,7 +45,7 @@ async function mockDashboard(page: import('@playwright/test').Page, account: { l
     if (path.endsWith('/trades/capture/confirm')) {
       positions[0].holdQty += 2;
       positions[0].buyAmount += 160;
-      data = { savedCount: 1, failedCount: 0, results: [{ saved: true, stockCd: "AAPL" }] };
+      data = { savedCount: 1, failedCount: 0, results: [{ lineNo: 1, saved: true, stockCd: "AAPL" }] };
     }
     if (path.endsWith('/stocks/price/with-company')) data = positions;
     if (path.endsWith('/users/me')) data = { nickname: '테스트' };
@@ -87,6 +87,11 @@ async function mockDashboard(page: import('@playwright/test').Page, account: { l
 }
 test('초안에서는 예상 평단가만 표시하고 저장하면 보유 종목을 연다', async ({ page }) => {
   const errors = await mockDashboard(page);
+  await page.route('**/portfolios/1/briefing-catalysts', r => r.fulfill({ json: { data: [
+    { ticker: 'AAPL', type: 'POSITIVE', title: '서비스 매출 증가', impact: 3, baseDt: '2026-12-24' },
+    { ticker: 'AAPL', type: 'NEGATIVE', title: '부품 원가 부담', impact: 2, baseDt: '2026-12-24' },
+    { ticker: 'NVDA', type: 'POSITIVE', title: '다른 종목 분석', impact: 3 },
+  ] } }));
   await page.goto('/?tab=assistant');
   await expect(page.getByLabel('분석 대상').locator('option[value="AAPL"]')).toHaveCount(1);
   const input = page.getByLabel('메시지 입력');
@@ -104,6 +109,9 @@ test('초안에서는 예상 평단가만 표시하고 저장하면 보유 종�
   await price.fill('80');
   await page.setViewportSize({ width: 375, height: 740 });
   await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.getByText('서비스 매출 증가', { exact: false })).toBeInViewport();
+  await expect(page.getByText('부품 원가 부담', { exact: false })).toBeVisible();
+  await expect(page.getByText('다른 종목 분석', { exact: false })).toHaveCount(0);
   await expect(page.locator('.mini-book')).toBeVisible();
   await expect(page.locator('.mini-ring')).toContainText('7종목');
   await expect(page.getByLabel('현재 보유 종목').locator('li').first()).toContainText('AAPL');
@@ -837,7 +845,7 @@ for (const width of [320, 390, 1440]) {
   });
 }
 
-test('매매 팝업은 저장 후 닫히고 보유 내역을 갱신한다', async ({ page }) => {
+test('매수 후 팝업에서 분석 유무를 확인하고 보유 내역을 갱신한다', async ({ page }) => {
   const errors = await mockDashboard(page);
   await page.goto('/?tab=portfolio');
   const summary = page.locator('[data-card="summary"]');
@@ -858,6 +866,8 @@ test('매매 팝업은 저장 후 닫히고 보유 내역을 갱신한다', asyn
     if (request.url().endsWith('/trades/capture/confirm')) saves++;
   });
   await dialog.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(dialog.getByText('저장된 호재·악재가 없어요.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(summary).toContainText('$7,210.00');
   release();
@@ -1440,4 +1450,19 @@ test('빈 계좌에서 종목과 수량, 단가를 모은 후에만 초안을 �
   await input.fill('7만원');
   await input.press('Enter');
   await expect.poll(() => requests).toEqual(['삼성전자 10주 70000원에 매수']);
+});
+
+test('초안을 매도로 바꿔 저장하면 매수 호재·악재를 조회하지 않는다', async ({ page }) => {
+  await mockDashboard(page);
+  let loads = 0;
+  page.on('request', req => { if (req.url().includes('/briefing-catalysts')) loads++; });
+  await page.goto('/?tab=assistant');
+  await expect(page.getByLabel('분석 대상').locator('option[value="AAPL"]')).toHaveCount(1);
+  const input = page.getByLabel('메시지 입력');
+  await input.fill('애플 2주 매수 단가 80달러');
+  await input.press('Enter');
+  await page.locator('select:has(option[value="SELL"])').selectOption('SELL');
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.locator('.mini-book')).toBeVisible();
+  expect(loads).toBe(0);
 });

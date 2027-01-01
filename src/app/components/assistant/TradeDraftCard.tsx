@@ -68,7 +68,7 @@ function isRowValid(row: EditableRow): boolean {
 interface TradeDraftCardProps {
   draft: TradeDraftResponse;
   /** 저장이 끝나면 대화에 결과 메시지를 붙이기 위해 호출된다. */
-  onSaved: (result: TradeConfirmResponse) => void;
+  onSaved: (result: TradeConfirmResponse, bought: string[]) => void;
   holdings: PortfolioItemResponse[];
 }
 
@@ -109,7 +109,9 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
     try {
       const res = await confirmTradeDraft(draft.draftId, items);
       const result = res.data.data;
-      onSaved(result);
+      const buys = new Set(items.filter(item => item.transType === "BUY").map(item => item.lineNo));
+      const bought = result.results.filter(row => row.saved && buys.has(row.lineNo)).map(row => row.stockCd);
+      onSaved(result, [...new Set(bought)]);
 
       if (result.failedCount === 0) {
         setDone(true);

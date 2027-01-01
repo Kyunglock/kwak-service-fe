@@ -117,10 +117,11 @@ test('초안에서는 예상 평단가만 표시하고 저장하면 보유 종�
   const empty = page.getByLabel('현재 보유 종목').getByRole('button', { name: /MSFT/ });
   await expect(empty).toContainText('호재·악재 없음');
   await expect(empty).toBeDisabled();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText('서비스 매출 증가', { exact: false })).toBeInViewport();
+  await toggle.click();
   await expect(page.locator('.purchase-news')).toHaveCount(0);
   await toggle.click();
-  await expect(page.getByText('서비스 매출 증가', { exact: false })).toBeInViewport();
   const detail = page.getByText('구독 매출이 늘었습니다.');
   await expect(detail).toBeHidden();
   await page.locator('.purchase-news summary').first().click();
@@ -1480,7 +1481,10 @@ test('빈 계좌에서 종목과 수량, 단가를 모은 후에만 초안을 �
 test('매도 후 남은 보유 종목의 호재·악재를 한 번에 조회하고 자동으로 펼치지 않는다', async ({ page }) => {
   await mockDashboard(page);
   let loads = 0;
-  page.on('request', req => { if (req.url().includes('/briefing-catalysts')) loads++; });
+  await page.route('**/portfolios/1/briefing-catalysts', route => {
+    loads++;
+    return route.fulfill({ json: { data: [{ ticker: 'AAPL', type: 'POSITIVE', title: '서비스 매출 증가', impact: 3 }] } });
+  });
   await page.goto('/?tab=assistant');
   await expect(page.getByLabel('분석 대상').locator('option[value="AAPL"]')).toHaveCount(1);
   const input = page.getByLabel('메시지 입력');
@@ -1490,6 +1494,7 @@ test('매도 후 남은 보유 종목의 호재·악재를 한 번에 조회하�
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.locator('.mini-book')).toBeVisible();
   await expect.poll(() => loads).toBe(1);
+  await expect(page.locator('.mini-position').filter({ hasText: 'AAPL' })).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('.purchase-news')).toHaveCount(0);
 });
 
@@ -1516,4 +1521,64 @@ test('저장 전에는 종목명 입력과 매수 초안에서 호재·악재를
   await expect(page.getByRole('button', { name: '저장', exact: true })).toBeVisible();
   await expect(page.getByText(/호재·악재/)).toHaveCount(0);
   expect(requests).toEqual([]);
+});
+
+test('국내 종목은 이름만 표시하고 저장할 때는 원래 종목코드를 사용한다', async ({ page }) => {
+  await mockDashboard(page);
+  const stock = { stockCd: '005930.KS', stockNm: '삼성전자', currency: 'KRW', holdQty: 2, buyAmount: 140000, buyPrice: 70000, closePrice: 71000 };
+  await page.route('**/portfolios/1/detail', r => r.fulfill({ json: { data: { positions: [stock], transactions: [] } } }));
+  await page.route('**/trades/capture/text', r => r.fulfill({ json: { data: { draftId: 'test', items: [{
+    ...stock, rawName: '삼성전자', lineNo: 1, transDt: '2026-01-02', transType: 'BUY', qty: 1, price: 70000,
+  }] } } }));
+  let code = '';
+  await page.route('**/trades/capture/confirm', r => {
+    code = r.request().postDataJSON().items[0].stockCd;
+    return r.fulfill({ json: { data: { savedCount: 1, failedCount: 0, results: [{ saved: true, lineNo: 1, stockCd: stock.stockCd }] } } });
+  });
+  await page.goto('/?tab=assistant');
+  await page.getByRole('button', { name: '삼성전자 1주 더 샀어' }).click();
+  await expect(page.locator('.purchase-steps')).toContainText('삼성전자');
+  await page.getByLabel('메시지 입력').fill('70000');
+  await page.getByLabel('메시지 입력').press('Enter');
+  await expect(page.locator('.mini-preview')).toContainText('삼성전자');
+  await expect(page.locator('.ai-chat')).not.toContainText('005930');
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.locator('.mini-book')).toContainText('삼성전자');
+  await expect(page.locator('.mini-book')).not.toContainText('005930');
+  expect(code).toBe(stock.stockCd);
+});
+
+test('확정한 매수와 매도를 같은 대화에 남기고 다시 열어도 거래를 재실행하지 않는다', async ({ page }) => {
+  await mockDashboard(page);
+  const turns: { id: string; question: string; answer: string; intent: string }[] = [];
+  let confirms = 0;
+  page.on('request', r => { if (r.url().endsWith('/trades/capture/confirm')) confirms++; });
+  await page.route('**/api/v1/qa/conversations**', async route => {
+    const req = route.request();
+    const id = req.url().split('/').pop()!;
+    if (req.method() === 'POST') turns.push({ id, ...req.postDataJSON() });
+    const data = id === 'conversations' ? [...turns].reverse().map(t => ({ ...t, timestamp: Date.now() }))
+      : turns.filter(t => t.id === id);
+    await route.fulfill({ json: { success: true, data } });
+  });
+  await page.goto('/?tab=assistant');
+  await expect(page.getByLabel('분석 대상').locator('option[value="AAPL"]')).toHaveCount(1);
+  for (const [index, side] of ['BUY', 'SELL'].entries()) {
+    const input = page.getByLabel('메시지 입력');
+    await input.fill('애플 2주 매수 단가 80달러');
+    await input.press('Enter');
+    await page.locator('select:has(option[value="SELL"])').selectOption(side);
+    await page.getByRole('spinbutton').last().fill(String(110 + index));
+    expect(turns).toHaveLength(index);
+    await page.getByRole('button', { name: '저장', exact: true }).click();
+    await expect.poll(() => turns.length).toBe(index + 1);
+  }
+  expect(turns[0].id).toBe(turns[1].id);
+  expect(turns.map(t => t.intent)).toEqual(['TRADE_SAVED', 'TRADE_SAVED']);
+  await page.reload();
+  await page.getByRole('region', { name: '대화 기록' }).getByRole('button', { name: /2주 매수/ }).first().click();
+  await expect(page.locator('.ai-chat')).toContainText('2주 매수 · 주당 110달러');
+  await expect(page.locator('.ai-chat')).toContainText('2주 매도 · 주당 111달러');
+  await expect(page.getByRole('button', { name: '저장', exact: true })).toHaveCount(0);
+  expect(confirms).toBe(2);
 });

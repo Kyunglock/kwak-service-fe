@@ -1,3 +1,4 @@
+import { displayStockText, tickerLabel } from "./stockLabel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ArrowUp, ExternalLink, Loader2, TriangleAlert, X } from "lucide-react";
 import type {
@@ -72,6 +73,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
   onStatus: (status: { current: string; disabled: boolean }) => void;
   onSaved: () => void;
 }) {
+  const [boughtCodes, setBoughtCodes] = useState<string[]>([]);
   const [savedCodes, setSavedCodes] = useState<string[]>([]);
   const [portfolios, setPortfolios] = useState<PortfolioResponse[]>([]);
   const [portfolioId, setPortfolioId] = useState<number>(0);
@@ -246,6 +248,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setActive("");
     setPanels([]);
     setShowResults(false);
+    setBoughtCodes([]);
     setSavedCodes([]);
     setInput("");
     setMessages(turns.flatMap<Message>(turn => [
@@ -439,8 +442,10 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     }
   };
 
-  const handleSaved = (result: TradeConfirmResponse) => {
+  const handleSaved = (result: TradeConfirmResponse, bought: string[], turn?: Turn) => {
     if (result.savedCount > 0) {
+      if (turn) record(turn);
+      setBoughtCodes(bought);
       setSavedCodes(result.results.filter(r => r.saved).map(r => r.stockCd));
       setStockStatus("loading");
       refresh((n) => n + 1);
@@ -450,10 +455,8 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
       id: nextId(),
       role: "assistant",
       kind: "text",
-      text:
-        result.failedCount === 0
-          ? `${result.savedCount}건을 기록했어요. 포트폴리오에서 확인하실 수 있습니다.`
-          : `${result.savedCount}건을 기록했고 ${result.failedCount}건은 저장하지 못했어요. 남은 항목을 고쳐서 다시 저장해 주세요.`,
+      text: (turn?.answer ?? (result.savedCount + "건을 기록했어요.")) +
+        (result.failedCount ? "\n" + result.failedCount + "건은 저장하지 못했어요. 남은 항목을 고쳐서 다시 저장해 주세요." : ""),
     });
   };
 
@@ -490,6 +493,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           setMessages([]);
           setConversation("");
           setHistoryError(false);
+          setBoughtCodes([]);
           setSavedCodes([]);
         }}
       >
@@ -516,7 +520,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         <option value="">전체 포트폴리오</option>
         {stocks.map((s) => (
           <option key={s.stockCd} value={s.stockCd}>
-            {s.stockNmKo || s.stockCd}
+            {s.stockNmKo || tickerLabel(s)}
           </option>
         ))}
       </select>
@@ -532,7 +536,8 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
   const priceExample = purchase?.currency === "원" ? "70,000원" : purchase?.currency === "달러" ? "230달러" : "70,000원 또는 230달러";
   const hint = purchase?.qty ? "예) " + priceExample
     : purchase ? "예) 10주" : first ? "종목명이나 티커 입력 (예: 애플, AAPL)" : "매매를 기록하거나 질문해 보세요";
-  const steps = [purchase?.name || "종목", purchase?.qty ? purchase.qty + "주" : "수량", "주당 가격"];
+  const selectedStock = stocks.find(s => s.stockCd === purchase?.name);
+  const steps = [selectedStock ? tickerLabel(selectedStock) : purchase?.name || "종목", purchase?.qty ? purchase.qty + "주" : "수량", "주당 가격"];
   const composer = (
     <div className="space-y-2">
 
@@ -605,7 +610,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         </div>
       )}
       <div className="desk-panel flex flex-col min-w-0 min-h-0">
-        {historyError && <p role="alert" className="mb-2 text-xs text-destructive">일부 질문을 대화 기록에 저장하지 못했습니다.</p>}
+        {historyError && <p role="alert" className="mb-2 text-xs text-destructive">일부 대화 기록을 저장하지 못했습니다. 매매 저장 결과는 포트폴리오에서 확인해 주세요.</p>}
         {picker && <div className="ai-toolbar">{picker}</div>}
         {portfolioLoaded && portfolios.length === 0 && (
           <div className="mb-3 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning flex-shrink-0">
@@ -666,7 +671,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
                 m.role === "user" ? (
                   <div key={m.id} className="flex justify-end">
                     <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm text-primary-foreground space-y-2">
-                      <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                      <p className="whitespace-pre-wrap break-words">{displayStockText(m.text, stocks)}</p>
                     </div>
                   </div>
                 ) : (
@@ -677,16 +682,16 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
                           setInput(text);
                           inputRef.current?.focus();
                         } : undefined} />
-                    ) : m.kind === "text" && !m.tone ? <AnswerText text={m.text} /> : <p
+                    ) : m.kind === "text" && !m.tone ? <AnswerText text={displayStockText(m.text, stocks)} /> : <p
                       className={`text-sm leading-relaxed whitespace-pre-wrap break-words [word-break:keep-all] ${
                         m.kind === "text" && m.tone === "error" ? "text-destructive" : "text-muted-foreground"
                       }`}
                     >
-                      {m.text}
+                      {displayStockText(m.text, stocks)}
                     </p>}
                     {m.kind === "text" && m.analysis && (
                       <button className="text-primary text-sm" onClick={() => openPanel(m.analysis!)}>
-                        {m.analysis} 다시 보기 →
+                        {displayStockText(m.analysis, stocks)} 다시 보기 →
                       </button>
                     )}
                     {m.kind === "text" && m.sources && m.sources.length > 0 && (
@@ -740,10 +745,10 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
             {panels.map((name) => (
               <div className="flex items-center" key={name}>
                 <button aria-pressed={active === name} onClick={() => setActive(name)}>
-                  {name}
+                  {displayStockText(name, stocks)}
                 </button>
                 <button
-                  aria-label={name + " 닫기"}
+                  aria-label={displayStockText(name, stocks) + " 닫기"}
                   onClick={() => {
                     const rest = panels.filter((x) => x !== name);
                     setPanels(rest);
@@ -763,7 +768,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           ) : stockStatus === "error" ? (
             <button onClick={() => refresh((n) => n + 1)}>보유 종목 다시 불러오기</button>
           ) : (
-            <MiniPortfolio key={portfolioId + ":" + revision} portfolioId={portfolioId} holdings={holdings} savedCodes={savedCodes} prices={stockPrices} />
+            <MiniPortfolio key={portfolioId + ":" + revision} portfolioId={portfolioId} holdings={holdings} savedCodes={savedCodes} boughtCodes={boughtCodes} prices={stockPrices} />
           )}
         </section>
       )}

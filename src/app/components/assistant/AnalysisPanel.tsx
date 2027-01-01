@@ -1,3 +1,4 @@
+import { tickerLabel } from "./stockLabel";
 import { useState, useEffect } from 'react';
 import { getPortfolioDetail } from '@/app/services/portfolioService';
 import { getDividendsByPortfolio } from '@/app/services/dividendService';
@@ -47,7 +48,7 @@ export function AnalysisPanel({ title, id }: { title: string; id: number }) {
       }
       return {
         code: p.stockCd,
-        name: p.stockNmKo || p.stockCd,
+        name: p.stockNmKo || tickerLabel(p),
         value: convert(p.closePrice == null ? p.buyAmount : p.holdQty * p.closePrice, p.currency),
       };
     })
@@ -63,7 +64,7 @@ export function AnalysisPanel({ title, id }: { title: string; id: number }) {
     return (
       <div className="space-y-5">
         <h3>
-          {row.stockNmKo || ticker} · {kind}
+          {row.stockNmKo || tickerLabel(row)} · {kind}
         </h3>
         <CurrencyToggleButton />
         <p>

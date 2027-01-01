@@ -1,3 +1,4 @@
+import { domesticCode, stockLabel, tickerLabel } from "./stockLabel";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { HoldingCatalysts } from "./PurchaseCatalysts";
@@ -19,10 +20,11 @@ type Props = {
   portfolioId: number;
   holdings: PortfolioItemResponse[];
   savedCodes: string[];
+  boughtCodes: string[];
   prices?: Record<string, StockPrice>;
 };
 
-export function BuyPreview({ holdings, buys }: { holdings: PortfolioItemResponse[]; buys: TradeConfirmItem[] }) {
+export function BuyPreview({ holdings, buys, names }: { holdings: PortfolioItemResponse[]; buys: TradeConfirmItem[]; names: Map<string, string> }) {
   const orders = new Map<string, { code: string; unit: string; count: number; amount: number }>();
   for (const item of buys) {
     if (item.transType !== "BUY") continue;
@@ -41,7 +43,7 @@ export function BuyPreview({ holdings, buys }: { holdings: PortfolioItemResponse
     const avg = ((p?.buyAmount ?? 0) + order.amount) / count;
     return (
       <div className="mini-line" key={key}>
-        <strong>{order.code} · {qty(count)}</strong>
+        <strong>{tickerLabel({ stockCd: order.code, stockNmKo: p?.stockNmKo, stockNm: names.get(order.code) || p?.stockNm })} · {qty(count)}</strong>
         <span>{p ? money(p.buyPrice, order.unit) : "신규"} → <b>{money(avg, order.unit)}</b></span>
       </div>
     );
@@ -53,8 +55,9 @@ export function BuyPreview({ holdings, buys }: { holdings: PortfolioItemResponse
   ) : null;
 }
 
-export function MiniPortfolio({ portfolioId, holdings, savedCodes, prices }: Props) {
-  const [expanded, setExpanded] = useState<string | null>(null);
+export function MiniPortfolio({ portfolioId, holdings, savedCodes, boughtCodes, prices }: Props) {
+  const [expanded, setExpanded] = useState(boughtCodes);
+  const priority = (code: string) => boughtCodes.includes(code) ? 2 : savedCodes.includes(code) ? 1 : 0;
   const catalysts = useHoldingCatalysts(portfolioId, holdings.length > 0);
   const counts = new Map<string, { POSITIVE: number; NEGATIVE: number }>();
   for (const item of catalysts.rows ?? []) {
@@ -74,9 +77,9 @@ export function MiniPortfolio({ portfolioId, holdings, savedCodes, prices }: Pro
   const total = rows.reduce((sum, p) => sum + p.value, 0);
   const cost = rows.reduce((sum, p) => sum + p.cost, 0);
   const gain = total - cost;
-  const slices = rows.slice(0, 4).map(p => ({ label: p.stockCd, value: p.value }));
+  const slices = rows.slice(0, 4).map(p => ({ label: tickerLabel(p), value: p.value }));
   if (rows.length > 4) slices.push({
-    label: rows.length === 5 ? rows[4].stockCd : "기타 " + (rows.length - 4) + "종목",
+    label: rows.length === 5 ? tickerLabel(rows[4]) : "기타 " + (rows.length - 4) + "종목",
     value: rows.slice(4).reduce((sum, p) => sum + p.value, 0),
   });
   let end = 0;
@@ -98,24 +101,24 @@ export function MiniPortfolio({ portfolioId, holdings, savedCodes, prices }: Pro
         <div className="mini-line"><strong>보유 종목 {rows.length}</strong><small>거래 통화 기준</small></div>
         <ul aria-label="현재 보유 종목">
           {rows.map((p, i) => ({ ...p, color: colors[Math.min(i, 4)] }))
-            .sort((a, b) => Number(savedCodes.includes(b.stockCd)) - Number(savedCodes.includes(a.stockCd)))
+            .sort((a, b) => priority(b.stockCd) - priority(a.stockCd))
             .map(p => {
-            const name = p.stockNmKo || p.stockNm || p.stockCd;
+            const name = stockLabel(p);
             const recent = savedCodes.includes(p.stockCd);
             const count = counts.get(p.stockCd);
-            const open = !!count && expanded === p.key;
+            const open = !!count && expanded.includes(p.stockCd);
             return <li key={p.key}>
               <button type="button" className={recent ? "mini-position mini-buy" : "mini-position"}
                 disabled={!count && catalysts.rows !== null}
                 aria-expanded={count ? open : undefined} onClick={event => {
                   if (catalysts.rows === null) return catalysts.reload();
                   const button = event.currentTarget;
-                  setExpanded(open ? null : p.key);
+                  setExpanded(open ? expanded.filter(code => code !== p.stockCd) : [p.stockCd]);
                   if (!open) requestAnimationFrame(() => button.scrollIntoView({ block: "nearest" }));
                 }}>
                 <span className="mini-line">
                   <strong><i style={{ background: p.color }} />{name}
-                    {name !== p.stockCd && <small> {p.stockCd}</small>}
+                    {!domesticCode(p.stockCd) && name !== p.stockCd && <small> {p.stockCd}</small>}
                     {recent && <em>저장 완료</em>}
                   </strong>
                   <span className="mini-quantity"><b>{qty(p.holdQty)}</b>
@@ -136,7 +139,7 @@ export function MiniPortfolio({ portfolioId, holdings, savedCodes, prices }: Pro
                   <b style={{ color: tone(p.gain) }}><small>수익률 </small>{p.price == null ? "—" : percent(p.gain, p.buyAmount)}</b>
                 </span>
               </button>
-              {open && <HoldingCatalysts codes={[p.stockCd]} {...catalysts} />}
+              {open && <HoldingCatalysts label={tickerLabel(p)} codes={[p.stockCd]} {...catalysts} />}
             </li>;
           })}
         </ul>

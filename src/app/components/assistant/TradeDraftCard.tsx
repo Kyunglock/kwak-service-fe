@@ -1,3 +1,6 @@
+import { savedTradeTurn } from "./savedTradeTurn";
+import type { Turn } from "@/app/services/conversationService";
+import { domesticCode, tickerLabel } from "./stockLabel";
 import { useMemo, useState } from "react";
 import { BuyPreview } from "./MiniPortfolio";
 import { Input } from "@/app/components/ui/form/input";
@@ -68,7 +71,7 @@ function isRowValid(row: EditableRow): boolean {
 interface TradeDraftCardProps {
   draft: TradeDraftResponse;
   /** 저장이 끝나면 대화에 결과 메시지를 붙이기 위해 호출된다. */
-  onSaved: (result: TradeConfirmResponse, bought: string[]) => void;
+  onSaved: (result: TradeConfirmResponse, bought: string[], turn?: Turn) => void;
   holdings: PortfolioItemResponse[];
 }
 
@@ -111,7 +114,8 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
       const result = res.data.data;
       const buys = new Set(items.filter(item => item.transType === "BUY").map(item => item.lineNo));
       const bought = result.results.filter(row => row.saved && buys.has(row.lineNo)).map(row => row.stockCd);
-      onSaved(result, [...new Set(bought)]);
+      const names = new Map(rows.map(r => [r.lineNo, r.stockNm || holdings.find(p => p.stockCd === r.stockCd)?.stockNmKo || r.rawName]));
+      onSaved(result, [...new Set(bought)], savedTradeTurn(result, items, names));
 
       if (result.failedCount === 0) {
         setDone(true);
@@ -153,6 +157,8 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
       <div className="space-y-3">
         {rows.map((row) => {
           const valid = isRowValid(row);
+          const resolvedName = row.stockNm || holdings.find(p => p.stockCd === row.stockCd)?.stockNmKo || row.rawName;
+          const korean = domesticCode(row.stockCd) && resolvedName && !domesticCode(resolvedName);
           return (
             <div
               key={row.lineNo}
@@ -173,7 +179,7 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
                     className="accent-indigo-500 flex-shrink-0"
                   />
                   <span className="text-faint-foreground flex-shrink-0">읽은 내용:</span>
-                  <span className="font-medium truncate">{row.rawName}</span>
+                  <span className="font-medium truncate">{korean ? resolvedName : row.rawName}</span>
                 </label>
                 <button
                   type="button"
@@ -213,7 +219,7 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
                           : "bg-card border-border text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      {c.stockNm} ({c.stockCd})
+                      {domesticCode(c.stockCd) ? tickerLabel(c) : c.stockNm + " (" + c.stockCd + ")"}
                     </button>
                   ))}
                 </div>
@@ -221,12 +227,20 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
 
               <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
                 <div className="col-span-2">
+                  {korean ? <>
+                    <Label className="text-xs text-faint-foreground">종목명</Label>
+                    <div className="flex items-center justify-between gap-2 min-h-9 text-sm">
+                      <strong>{resolvedName}</strong>
+                      <button type="button" className="text-xs text-primary" onClick={() =>
+                        updateRow(row.lineNo, { stockCd: "", stockNm: "", rawName: "" })}>변경</button>
+                    </div>
+                  </> : <>
                   <Label className="text-xs text-faint-foreground">종목코드</Label>
                   <Input
                     value={row.stockCd}
                     onChange={(e) =>
                       updateRow(row.lineNo, {
-                        stockCd: e.target.value.toUpperCase(),
+                        stockCd: e.target.value.toUpperCase(), stockNm: "", rawName: "",
                       })
                     }
                     placeholder="종목코드"
@@ -237,6 +251,7 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
                       {row.stockNm}
                     </p>
                   )}
+                  </>}
                 </div>
                 <div>
                   <Label className="text-xs text-faint-foreground">유형</Label>
@@ -294,7 +309,7 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
         })}
       </div>
 
-      <BuyPreview holdings={holdings} buys={items} />
+      <BuyPreview holdings={holdings} buys={items} names={new Map(rows.map(r => [r.stockCd, r.stockNm || r.rawName]))} />
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <div className="flex items-center justify-end gap-3">

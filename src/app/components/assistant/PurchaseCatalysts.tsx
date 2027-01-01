@@ -7,16 +7,16 @@ export function PurchaseCatalysts({ portfolioId, codes }: { portfolioId: number;
   return <HoldingCatalysts codes={codes} {...data} />;
 }
 
-export function HoldingCatalysts({ codes, rows, reload }: { codes: string[] } & ReturnType<typeof useHoldingCatalysts>) {
+export function HoldingCatalysts({ codes, rows, reload, label }: { codes: string[]; label?: string } & ReturnType<typeof useHoldingCatalysts>) {
   return <div aria-live="polite" className="mb-4 space-y-3 text-sm">
     {rows === undefined ? <p>호재·악재를 불러오는 중이에요.</p> : rows === null ?
       <button type="button" className="text-primary" onClick={reload}>호재·악재 다시 불러오기</button>
       : codes.map(code => {
         const items = rows.filter(row => row.ticker === code);
         const latest = items[0];
-        return <section key={code} className="purchase-news" aria-label={code + " 호재·악재"}>
+        return <section key={code} className="purchase-news" aria-label={(label || latest?.name || code) + " 호재·악재"}>
           <header>
-            <h3>{latest?.name || code} · 호재·악재</h3>
+            <h3>{latest?.name || label || code} · 호재·악재</h3>
             {latest?.baseDt && <time>{latest.baseDt} 기준</time>}
           </header>
           {!items.length && <p className="text-muted-foreground">저장된 호재·악재가 없어요.</p>}

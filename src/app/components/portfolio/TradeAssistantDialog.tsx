@@ -1,3 +1,5 @@
+import { appendTurn } from "@/app/services/conversationService";
+import { showAlert } from "@/app/utils/alertEvent";
 import { useState } from "react";
 import { ArrowUp, Loader2, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/overlay/dialog";
@@ -16,6 +18,7 @@ interface Props {
 }
 
 export function TradeAssistantDialog({ portfolioId, portfolioName, holdings, onClose, onManual, onSaved }: Props) {
+  const [conversationId] = useState(() => crypto.randomUUID());
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -52,7 +55,12 @@ export function TradeAssistantDialog({ portfolioId, portfolioName, holdings, onC
           <>
             {notice && <p className="text-sm break-words">{notice}</p>}
             {bought.length > 0 && <PurchaseCatalysts portfolioId={portfolioId} codes={bought} />}
-            <TradeDraftCard draft={draft} holdings={holdings} onSaved={(result, codes) => {
+            <TradeDraftCard draft={draft} holdings={holdings} onSaved={(result, codes, turn) => {
+              if (turn) {
+                void appendTurn(conversationId, { ...turn, portfolioId })
+                  .then(() => window.dispatchEvent(new Event("assistant-history-updated")))
+                  .catch(() => showAlert("매매는 저장됐지만 대화 기록을 저장하지 못했어요.", "warning"));
+              }
               if (result.savedCount) onSaved();
               if (codes.length) setBought(prev => [...new Set([...prev, ...codes])]);
               if (!result.failedCount && !codes.length && !bought.length) onClose();

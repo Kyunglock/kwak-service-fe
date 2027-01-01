@@ -1,3 +1,4 @@
+import { tickerLabel } from "./stockLabel";
 import type { PortfolioItemResponse, TransactionResponse, StockPrice } from "@/app/types";
 import { starters, type Point } from "./portfolioReview";
 
@@ -33,7 +34,7 @@ export function holdingExamples(positions: PortfolioItemResponse[], trades: Tran
   const buy = owned.get(recent?.stockCd) ?? positions[0];
   const move = (p: PortfolioItemResponse) => Math.abs(prices?.[p.stockCd]?.changePercent ?? 0);
   const focus = positions.reduce((a,b) => move(b) > move(a) ? b : a);
-  const name = (p: PortfolioItemResponse) => p.stockNmKo?.trim() || p.stockCd;
+  const name = (p: PortfolioItemResponse) => p.stockNmKo?.trim() || tickerLabel(p);
   const currency = buy.currency?.trim().toUpperCase();
   return [
     { question: name(buy) + " 1주 더 샀어", purchase: {

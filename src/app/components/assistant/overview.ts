@@ -1,3 +1,4 @@
+import { domesticCode, tickerLabel } from "./stockLabel";
 import api from "@/app/utils/apiClient";
 import { getPortfolioDetail } from "@/app/services/portfolioService";
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
@@ -183,10 +184,11 @@ export async function overview(id: number, context: OverviewContext, question = 
   }
   lines.push("");
   for (const r of selected) {
-    lines.push((r.stockNmKo ? r.stockNmKo + " · " : "") + r.stockCd + "  " + percent(r.pct)
+    const label = domesticCode(r.stockCd) ? tickerLabel(r) : (r.stockNmKo ? r.stockNmKo + " · " : "") + r.stockCd;
+    lines.push(label + "  " + percent(r.pct)
       + "  (" + r.from + " → " + r.to + ")");
   }
-  if (purpose !== "stock" && positions.length > rows.length) lines.push("종가 부족으로 제외: " + positions.filter(p => !rows.some(r => r.stockCd === p.stockCd)).map(p => p.stockCd).join(", "));
+  if (purpose !== "stock" && positions.length > rows.length) lines.push("종가 부족으로 제외: " + positions.filter(p => !rows.some(r => r.stockCd === p.stockCd)).map(tickerLabel).join(", "));
   lines.push("\n현재 보유 수량과 종가 기준입니다. 기간 중 매매·배당·환율 변동은 제외했습니다.");
   if (purpose !== "overview") return { answer: lines.join("\n"), context: next };
   try {

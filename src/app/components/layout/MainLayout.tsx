@@ -71,6 +71,10 @@ export function MainLayout() {
   const [historyVersion, setHistoryVersion] = useState(0);
   const refreshHistory = useCallback(() => setHistoryVersion(v => v + 1), []);
   useEffect(() => {
+    window.addEventListener("assistant-history-updated", refreshHistory);
+    return () => window.removeEventListener("assistant-history-updated", refreshHistory);
+  }, [refreshHistory]);
+  useEffect(() => {
     if (activeTab !== "assistant") {
       setSelection(undefined);
       setChat({ current: "", disabled: false });

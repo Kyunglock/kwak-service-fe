@@ -1724,3 +1724,36 @@ test('잔고 캡처에서 선택한 종목만 공통 거래일로 저장한다',
   await expect.poll(() => confirmed.map(x => x.stockCd)).toEqual(['AAPL','GOOGL']);
   expect(confirmed.every(x => x.transDt === '2026-12-31')).toBeTruthy();
 });
+
+test('올해 배당금 예상에서 월과 종목을 선택해 세부 금액을 확인한다', async ({ page }) => {
+  await mockDashboard(page);
+  const date = (offset: number) => {
+    const now = new Date(Date.now() + 9 * 3600000);
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 12)).toISOString().slice(0, 10);
+  };
+  await page.route('**/dividends/portfolio/1?limit=100', route => route.fulfill({ json: { data: {
+    AAPL: [{ dividend: 1, exDate: date(3), paymentDt: date(2) }, { dividend: 1, exDate: date(5) }],
+    NVDA: [{ dividend: 3, exDate: date(2) }],
+    MSFT: [{ dividend: 1, exDate: date(6) }],
+  } } }));
+  await page.goto('/?tab=assistant');
+  await expect(page.getByLabel('기록할 포트폴리오')).toBeVisible();
+  await page.getByLabel('메시지 입력').fill('올해 배당금 예상');
+  await page.getByLabel('메시지 입력').press('Enter');
+  const panel = page.locator('.div-forecast');
+  await expect(panel.locator('.df-stock')).toHaveCount(3);
+  for (const width of [1366, 375, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (width === 375) await page.getByRole('button', { name: /분석 결과/ }).click();
+    await expect(panel).toBeVisible();
+    expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  const month = Number(date(2).slice(5, 7));
+  await panel.getByRole('button', { name: new RegExp('^' + month + '월 예상') }).click();
+  await expect(panel.locator('.df-stock')).toHaveCount(2);
+  await expect(panel.locator('.df-stock').first()).toContainText('75.0%');
+  await panel.locator('summary').filter({ hasText: 'AAPL' }).click();
+  await expect(panel.locator('.df-breakdown').filter({ hasText: '2 USD' })).toBeVisible();
+  await panel.getByText('연간 보기').click();
+  await expect(panel.locator('.df-stock')).toHaveCount(3);
+});

@@ -589,7 +589,9 @@ test('맞춤 질문을 보거나 분석을 열어도 화면 아래로 빈 페이
     await expect(questions.getByRole('button').last()).toBeInViewport({ ratio: 1 });
     await checkPage();
   }
-  await questions.getByRole('button', { name: 'AMD 1주 더 샀어' }).click();
+  await expect(questions.getByRole('button', { name: /더 샀어/ })).toHaveCount(0);
+  await page.getByLabel('메시지 입력').fill('AMD 1주 더 샀어');
+  await page.getByLabel('메시지 입력').press('Enter');
   await expect(page.getByRole('heading', { name: /한 주에 얼마/ })).toBeVisible();
   await page.getByRole('button', { name: '처음으로' }).click();
   await page.getByLabel('메시지 입력').fill('연간 예상 배당금은 얼마야?');
@@ -1597,7 +1599,9 @@ test('국내 종목은 이름만 표시하고 저장할 때는 원래 종목코�
     return r.fulfill({ json: { data: { savedCount: 1, failedCount: 0, results: [{ saved: true, lineNo: 1, stockCd: stock.stockCd }] } } });
   });
   await page.goto('/?tab=assistant');
-  await page.getByRole('button', { name: '삼성전자 1주 더 샀어' }).click();
+  await expect(page.getByRole('button', { name: /더 샀어/ })).toHaveCount(0);
+  await page.getByLabel('메시지 입력').fill('삼성전자 1주 더 샀어');
+  await page.getByLabel('메시지 입력').press('Enter');
   await expect(page.locator('.purchase-steps')).toContainText('삼성전자');
   await page.getByLabel('메시지 입력').fill('70000');
   await page.getByLabel('메시지 입력').press('Enter');
@@ -1642,4 +1646,16 @@ test('확정한 매수와 매도를 같은 대화에 남기고 다시 열어도 
   await expect(page.locator('.ai-chat')).toContainText('2주 매도 · 주당 111달러');
   await expect(page.getByRole('button', { name: '저장', exact: true })).toHaveCount(0);
   expect(confirms).toBe(2);
+});
+
+test('인기 질문은 집계된 주제를 먼저 보여주고 다른 질문으로 교체한다', async ({ page }) => {
+  await mockDashboard(page);
+  await page.route('**/qa/conversations/popular', route =>
+    route.fulfill({ json: { data: ['habits', 'daily'] } }));
+  await page.goto('/?tab=assistant');
+  const cards = page.getByRole('group', { name: '추천 질문' });
+  await expect(cards.getByRole('button').first()).toContainText('내 매매 습관은 어때?');
+  await expect(cards.getByText('인기', { exact: true })).toHaveCount(2);
+  await page.getByRole('button', { name: '다른 질문' }).click();
+  await expect(cards.getByRole('button').first()).not.toContainText('매매 습관');
 });

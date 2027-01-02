@@ -4,7 +4,7 @@ import { starters, type Point } from "./portfolioReview";
 
 export type Purchase = { name: string; qty?: string; currency?: string };
 export const simulation = "1년 전 엔비디아 1주를 샀다면?";
-export type Suggestion = { question: string; purchase?: Purchase };
+export type Suggestion = { question: string; label?: string; popular?: boolean };
 export const firstExamples = ["삼성전자", "애플", "엔비디아"];
 
 export function purchaseStart(text: string, empty: boolean): Purchase | undefined {
@@ -26,24 +26,31 @@ export function purchaseValue(text: string, purchase: Purchase) {
   return String(match[3] ? Math.round(n * 10000) : n) + currency;
 }
 
-export function holdingExamples(positions: PortfolioItemResponse[], trades: TransactionResponse[], prices?: Record<string, StockPrice>): Suggestion[] {
+export function holdingExamples(positions: PortfolioItemResponse[], trades: TransactionResponse[], prices?: Record<string, StockPrice>, popular: string[] = [], page = 0): Suggestion[] {
   if (!positions.length) return [];
-  const owned = new Map(positions.map(p => [p.stockCd, p]));
-  const recent = trades.filter(t => t.transType === "BUY" && owned.has(t.stockCd))
-    .sort((a,b) => b.transDt.localeCompare(a.transDt) || b.transId - a.transId)[0];
-  const buy = owned.get(recent?.stockCd) ?? positions[0];
   const move = (p: PortfolioItemResponse) => Math.abs(prices?.[p.stockCd]?.changePercent ?? 0);
   const focus = positions.reduce((a,b) => move(b) > move(a) ? b : a);
   const name = (p: PortfolioItemResponse) => p.stockNmKo?.trim() || tickerLabel(p);
-  const currency = buy.currency?.trim().toUpperCase();
-  return [
-    { question: starters[4] },
-    { question: name(focus) + " 최근 뉴스 알려줘" },
-    { question: trades.some(t => t.transType === "SELL") ? starters[2] : recent ? starters[1] : "연간 예상 배당금은 얼마야?" },
-    { question: name(buy) + " 1주 더 샀어", purchase: {
-      name: buy.stockCd, qty: "1", currency: currency === "KRW" ? "원" : currency === "USD" ? "달러" : undefined,
-    } },
-  ];
+  const sold = trades.some(t => t.transType === "SELL");
+  const bought = trades.some(t => t.transType === "BUY");
+  const items = [
+    ["daily", "오늘의 등락", starters[4]],
+    ["STOCK_NEWS", "종목 뉴스", name(focus) + " 최근 뉴스 알려줘"],
+    ["profit", "실제 손익", starters[2]],
+    ["SPY", "지수 비교", starters[1]],
+    ["DIVIDEND_SUMMARY", "배당 전망", "연간 예상 배당금은 얼마야?"],
+    ["hold", "매도 복기", starters[0]],
+    ["habits", "매매 습관", starters[3]],
+    ["QQQ", "지수 비교", "QQQ에 투자했다면?"],
+  ].filter(([id]) => id !== "hold" || sold);
+  const defaults = ["daily", "STOCK_NEWS", sold ? "profit" : bought ? "SPY" : "DIVIDEND_SUMMARY",
+    sold || bought ? "DIVIDEND_SUMMARY" : "profit"];
+  const order = [...new Set([...popular, ...defaults, ...items.map(([id]) => id)])];
+  items.sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
+  return Array.from({ length: 4 }, (_, i) => {
+    const [id, label, question] = items[(page * 4 + i) % items.length];
+    return { question, label, popular: popular.includes(id) };
+  });
 }
 
 export function exampleReturn(points: Point[], today: string) {

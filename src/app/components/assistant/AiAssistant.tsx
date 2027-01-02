@@ -1,6 +1,6 @@
 import { displayStockText, tickerLabel } from "./stockLabel";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, ArrowUp, ExternalLink, Loader2, TriangleAlert, X } from "lucide-react";
+import { RefreshCw, Sparkles, ArrowUpRight, ArrowUp, ExternalLink, Loader2, TriangleAlert, X } from "lucide-react";
 import type {
   MarketQuestionFollowUp,
   MarketQuestionSource,
@@ -531,9 +531,20 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
 
   const guided = isEmpty && (first || !!purchase);
   const step = purchase?.qty ? 2 : purchase ? 1 : 0;
+  const [popular, setPopular] = useState<string[]>([]);
+  const [questionPage, setQuestionPage] = useState(0);
+  const showCards = isEmpty && !guided && !scope && stockStatus === "ready";
+  useEffect(() => {
+    if (!showCards) return;
+    let active = true;
+    api.get(conversationPath + "/popular").then(({ data }) => {
+      if (active && Array.isArray(data?.data)) setPopular(data.data);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [showCards]);
   const suggestions: Suggestion[] = !isEmpty || guided ? [] : scope
     ? examples.map(question => ({ question }))
-    : stockStatus === "ready" ? holdingExamples(holdings, trades, stockPrices) : [];
+    : stockStatus === "ready" ? holdingExamples(holdings, trades, stockPrices, popular, questionPage) : [];
   const priceExample = purchase?.currency === "원" ? "70,000원" : purchase?.currency === "달러" ? "230달러" : "70,000원 또는 230달러";
   const hint = purchase?.qty ? "예) " + priceExample
     : purchase ? "예) 10주" : first ? "종목명이나 티커 입력 (예: 애플, AAPL)" : "매매를 기록하거나 질문해 보세요";
@@ -653,10 +664,19 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
               {purchase ? <button type="button" className="mx-auto mt-4 text-sm text-muted-foreground" onClick={() => changePurchase()}>처음으로</button>
                 : <button type="button" className="mx-auto mt-5 text-sm text-muted-foreground" onClick={() => void send(simulation)}>{simulation} ↗</button>}
             </> : <div className="ai-suggestions">
-              <div className="ai-questions" role="group" aria-label="추천 질문">
-                {suggestions.map(({ question, purchase: next }) => (
+              {showCards && <div className="ai-picks">
+                <Sparkles size={15} aria-hidden /> 맞춤 질문
+                <button type="button" onClick={() => setQuestionPage(p => p + 1)}>
+                  <RefreshCw size={13} aria-hidden /> 다른 질문
+                </button>
+              </div>}
+              <div className={showCards ? "ai-questions ai-cards" : "ai-questions"} role="group" aria-label="추천 질문">
+                {suggestions.map(({ question, label, popular: hot }) => (
                   <button key={question} type="button" disabled={pending}
-                    onClick={() => next ? changePurchase(next) : void send(question)}>
+                    onClick={() => void send(question)}>
+                    {label && <span className="ai-category" aria-hidden>
+                      {label}{hot && <b title="최근 30일간 많이 물어본 주제">인기</b>}
+                    </span>}
                     {question}
                     <ArrowUpRight size={16} aria-hidden="true" />
                   </button>

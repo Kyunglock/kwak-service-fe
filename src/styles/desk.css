@@ -651,3 +651,32 @@
   .purchase-steps, .purchase-steps li { gap: 4px; }
   .purchase-choices button { padding: 10px 13px; }
 }
+
+.ai-picks, .ai-picks button, .ai-category {
+  display: flex; align-items: center; gap: 6px;
+}
+.ai-picks { margin: 0 2px 9px; color: var(--primary); font-size: 13px; font-weight: 650; }
+.ai-picks button { margin-left: auto; color: var(--muted-foreground); font-size: 12px; padding: 4px; }
+.ai-picks button:hover { color: var(--primary); }
+.ai-cards { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+.ai-cards button {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start;
+  justify-content: flex-start; border: 1px solid var(--border); border-radius: 15px;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--primary) 4%, var(--card)), var(--card));
+  font-weight: 550; line-height: 1.45; padding: 14px 16px; gap: 8px;
+}
+.ai-cards button:is(:hover,:focus-visible) { border-color: var(--primary); }
+.ai-cards button svg { position: absolute; right: 14px; top: 15px; }
+.ai-category { font-size: 12px; color: var(--primary); font-weight: 650; }
+.ai-category b { background: color-mix(in srgb, var(--primary) 11%, transparent); padding: 1px 6px; border-radius: 10px; font-size: 10px; }
+@media (max-width: 600px) {
+  .ai-cards { gap: 7px; }
+  .ai-cards button { padding: 10px; gap: 5px; font-size: 13px; }
+  .ai-cards button svg { right: 8px; top: 10px; width: 13px; }
+  .ai-category { font-size: 11px; gap: 3px; }
+}
+@media (max-height: 550px) {
+  .ai-picks { margin-bottom: 3px; }
+  .ai-cards button { padding: 5px 8px; gap: 2px; font-size: 12px; }
+  .ai-cards button svg { top: 5px; }
+}

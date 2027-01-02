@@ -63,21 +63,46 @@ function change(value: number) {
   </span>;
 }
 
+const metrics = { delta: '전체 변화', trade: '매매', price: '주가' } as const;
+type Metric = keyof typeof metrics;
+
 function Changes({ data, mode }: { data: DailyResult; mode: Mode }) {
+  const [metric, setMetric] = useState<Metric>('delta');
   if ('error' in data) return <p className="my-auto py-5 text-sm text-muted-foreground">{data.error}</p>;
   if (mode === '섹터' && data.unknownSector)
     return <p className="my-auto py-5 text-sm text-muted-foreground">전량 매도한 종목의 섹터 정보가 없어 비교하기 어렵습니다. 종목별·통화별 변화는 확인할 수 있습니다.</p>;
-  return <div className="mt-2 min-h-0 overflow-auto text-sm tabular-nums">
-    <small>{data.dates} 종가 → 현재 · 변동 폭 순</small>
-    {dailyChanges(data, mode).map(row => <div key={row.key} className="border-b border-border py-2">
-      <div className="flex justify-between gap-2 font-semibold">
-        <span className="truncate" title={row.label}>{row.label}</span>{change(row.delta)}
-      </div>
-      <div className="text-xs">{row.from.toFixed(2)}% → {row.to.toFixed(2)}%</div>
-      <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-        <span>매매 {change(row.trade)}</span><span>주가 {change(row.price)}</span>
-      </div>
-    </div>)}
-    <small className="mt-2 block">환율은 현재 기준으로 고정하고 현금은 제외했습니다. 직전 종가에 매매 수량을 먼저 반영한 뒤 주가 변화를 계산합니다.</small>
+  const rows = dailyChanges(data, mode).sort((a,b) => Math.abs(b[metric]) - Math.abs(a[metric]));
+  const max = Math.max(0, ...rows.map(row => Math.abs(row[metric])));
+  return <div className="weight-chart">
+    <small>{data.dates} 종가 → 현재</small>
+    <div className="weight-metrics" role="group" aria-label="비중 변화 원인">
+      {(Object.keys(metrics) as Metric[]).map(key =>
+        <button type="button" key={key} aria-pressed={metric === key} onClick={() => setMetric(key)}>
+          {metrics[key]}
+        </button>)}
+    </div>
+    <div className="weight-axis" aria-hidden="true">
+      <span>← 감소</span><span>0</span><span>증가 →</span>
+    </div>
+    <div key={metric} className="weight-bars" role="list" aria-label={mode + '별 ' + metrics[metric] + ' 막대그래프'}>
+      {rows.map(row => {
+        const value = row[metric];
+        const width = Math.abs(value) < 0.005 ? 0 : 50 * Math.abs(value) / max;
+        const summary = row.label + ' ' + row.from.toFixed(2) + '% → ' + row.to.toFixed(2) + '%';
+        return <div key={row.key} role="listitem" className="weight-row">
+          <div className="weight-caption">
+            <strong title={row.label} className="truncate">{row.label}</strong>
+            <small>{row.from.toFixed(2)}% → {row.to.toFixed(2)}%</small>
+            <b>{change(value)}</b>
+          </div>
+          <div className="weight-track" role="img" aria-label={summary + ' · ' + metrics[metric] + ' ' + (width ? value : 0).toFixed(2) + '%p'}>
+            <i style={{ width: width + '%', left: (value < 0 ? 50 - width : 50) + '%',
+              background: value < 0 ? 'var(--down)' : 'var(--up)' }} />
+          </div>
+        </div>;
+      })}
+      {max < 0.005 && <small className="block py-2 text-center">{metrics[metric]}에 따른 비중 변동이 없습니다.</small>}
+      <small className="mt-2 block">막대는 {metric === 'delta' ? '전체 비중 변화' : metrics[metric] + '에 따른 변화'}(%p)를 나타냅니다. 환율은 고정하고 현금은 제외했습니다. 직전 종가에 매매 수량을 먼저 반영한 뒤 주가 변화를 계산합니다.</small>
+    </div>
   </div>;
 }

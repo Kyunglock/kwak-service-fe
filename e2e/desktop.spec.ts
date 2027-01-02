@@ -996,8 +996,16 @@ for (const width of [320, 390, 1440]) {
     await expect(currency.locator('.allocation-legend')).toContainText('$7,210.00');
     for (const card of [sector, stock, currency]) {
       await card.getByRole('button', { name: '하루 변화' }).click();
-      await expect(card).toContainText('매매 0.00%p');
-      await expect(card).toContainText('주가');
+      await expect(card.getByRole('list', { name: /전체 변화 막대그래프/ })).toBeVisible();
+      await card.getByRole('button', { name: '매매', exact: true }).click();
+      await expect(card.locator('.weight-caption').first()).toContainText('0.00%p');
+      await card.getByRole('button', { name: '주가', exact: true }).click();
+      await expect(card.getByRole('list', { name: /주가 막대그래프/ })).toBeVisible();
+      if (card !== currency) {
+        const bars = await card.locator('.weight-track i').evaluateAll(els => els.map(el => ({ left: (el as HTMLElement).style.left, width: (el as HTMLElement).style.width })));
+        expect(bars.some(b => parseFloat(b.left) < 50)).toBe(true);
+        expect(bars.some(b => parseFloat(b.left) === 50 && parseFloat(b.width) > 0)).toBe(true);
+      }
       await expect(card).toContainText('종가 → 현재');
       expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
       await card.getByRole('button', { name: '현재 비중' }).click();

@@ -19,6 +19,14 @@ export const captureTradeText = (portfolioId: number, text: string) => {
   });
 };
 
+export function capturePositions(portfolioId: number, image: File) {
+  const form = new FormData();
+  form.append("image", image, "balance");
+  return apiClient.post<ApiResponse<TradeDraftResponse>>(BASE_URL + "/positions", form, {
+    params: { portfolioId }, headers: { "Content-Type": "multipart/form-data" }, timeout: 310000,
+  });
+}
+
 /** 사용자가 확인·수정한 항목을 실제 거래내역으로 저장. */
 export const confirmTradeDraft = (
   draftId: string,

@@ -11,7 +11,8 @@ import type {
   TradeDraftResponse,
 } from "@/app/types";
 import { getPortfoliosByUser, getPortfolioDetail } from "@/app/services/portfolioService";
-import { captureTradeText } from "@/app/services/tradeCaptureService";
+import { BalanceUpload } from "./BalanceUpload";
+import { captureTradeText, capturePositions } from "@/app/services/tradeCaptureService";
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
 import { QuestionGuide } from "./QuestionGuide";
 import { AnswerText } from "./AnswerText";
@@ -446,6 +447,30 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     }
   };
 
+  const analyzePositions = async (image: File) => {
+    if (!portfolioId || pending) return;
+    setPending(true);
+    setPurchase(undefined);
+    setFollowUp(null);
+    setLastNews(undefined);
+    setContext(undefined);
+    const portfolio = portfolios.find(p => p.portfolioId === portfolioId)?.portfolioNm;
+    push({ id: nextId(), role: "user", text: (portfolio ?? "") + " 잔고 캡처 비교" });
+    try {
+      const { data: { data: draft } } = await capturePositions(portfolioId, image);
+      if (draft.items.length) {
+        push({ id: nextId(), role: "assistant", kind: "draft", text: draft.notice, draft });
+      } else {
+        push({ id: nextId(), role: "assistant", kind: "text", text: draft.notice });
+      }
+    } catch {
+      push({ id: nextId(), role: "assistant", kind: "text", tone: "error",
+        text: "잔고를 분석하지 못했어요. 보유 종목 표만 잘라 다시 시도해 주세요." });
+    } finally {
+      setPending(false);
+    }
+  };
+
   const handleSaved = (result: TradeConfirmResponse, bought: string[], turn?: Turn) => {
     if (result.savedCount > 0) {
       if (turn) record(turn);
@@ -592,7 +617,9 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           }
           className="w-full bg-transparent px-4 pt-3 pb-1 text-sm text-foreground placeholder-faint-foreground resize-none focus:outline-none disabled:opacity-60"
         />
-        <div className="flex items-center justify-end px-3 pb-2">
+        <div className="flex items-center justify-end gap-1 px-3 pb-2">
+          <BalanceUpload disabled={pending || !portfolioId} onSubmit={analyzePositions}
+            portfolio={portfolios.find(p => p.portfolioId === portfolioId)?.portfolioNm} />
           <button
             type="button"
             onMouseDown={event => event.preventDefault()}

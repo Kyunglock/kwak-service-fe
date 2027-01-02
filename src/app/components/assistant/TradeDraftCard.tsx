@@ -99,6 +99,7 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
         currency: r.currency || undefined,
       })), [rows]);
   const validCount = items.length;
+  const incomplete = !!draft.positionDetails && rows.some(r => r.include && !isRowValid(r));
 
 
   const handleSave = async () => {
@@ -154,6 +155,18 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
 
   return (
     <div className="rounded-xl border border-border bg-card p-3 sm:p-4 space-y-3">
+      {draft.positionDetails && (
+        <div className="space-y-2 text-sm">
+          <p>캡처와 수량·평단을 대조하고 기록할 종목만 체크해 주세요. 매도 단가는 실제 체결가를 입력해 주세요.</p>
+          <label className="block">공통 거래일
+            <Input type="date" className={FIELD_CLASS} onChange={event => {
+              const transDt = event.target.value;
+              setRows(prev => prev.map(row => ({ ...row, transDt })));
+            }} />
+          </label>
+          <p className="text-xs text-muted-foreground">모든 행에 적용됩니다. 날짜가 다른 종목은 아래에서 수정하세요.</p>
+        </div>
+      )}
       <div className="space-y-3">
         {rows.map((row) => {
           const valid = isRowValid(row);
@@ -193,7 +206,8 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
                 </button>
               </div>
 
-              {row.issue && (
+              {draft.positionDetails && <p className="text-sm break-words">{draft.positionDetails[row.lineNo]}</p>}
+              {row.issue && (!draft.positionDetails || !valid || row.issue !== draft.items.find(item => item.lineNo === row.lineNo)?.issue) && (
                 <p className="flex items-start gap-1.5 text-xs text-warning">
                   <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
                   {row.issue}
@@ -317,11 +331,11 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <div className="flex items-center justify-end gap-3">
-        <span className="text-xs text-faint-foreground">{validCount}건 저장 가능</span>
+        <span className="text-xs text-faint-foreground">{incomplete ? "선택한 항목의 날짜와 단가를 확인하세요" : validCount + "건 저장 가능"}</span>
         <button
           type="button"
           onClick={handleSave}
-          disabled={saving || validCount === 0}
+          disabled={saving || incomplete || validCount === 0}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-primary hover:bg-primary-strong disabled:opacity-50 text-primary-foreground rounded-lg text-sm font-medium transition-colors"
         >
           {saving ? (

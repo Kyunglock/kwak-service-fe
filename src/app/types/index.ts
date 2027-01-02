@@ -639,6 +639,7 @@ export interface TradeDraftItem {
 
 export interface TradeDraftResponse {
   positionSync?: boolean;
+  positionDetails?: Record<number, string> | null;
   draftId: string;
   portfolioId: number;
   items: TradeDraftItem[];

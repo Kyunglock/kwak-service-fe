@@ -1686,3 +1686,41 @@ test('맞춤 질문의 일간 등락은 종목별 막대와 계산 기준을 표
   await expect(page.locator('.review-note').first()).toContainText('현재 보유량');
   await expect(page.locator('.answer-news')).toContainText('주요 소식');
 });
+
+test('잔고 캡처에서 선택한 종목만 공통 거래일로 저장한다', async ({ page }) => {
+  await mockDashboard(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  let uploaded = false;
+  let confirmed: {stockCd: string; transDt: string}[] = [];
+  await page.route('**/trades/capture/positions*', r => {
+    uploaded = r.request().headers()['content-type'].includes('multipart/form-data; boundary=')
+      && r.request().url().endsWith('portfolioId=1');
+    const items = ['AAPL', 'GOOGL', 'NVDA'].map((stockCd, i) => ({
+      lineNo: i + 1, rawName: stockCd, stockCd, qty: 2, transType: i === 2 ? 'SELL' : 'BUY',
+      price: i === 2 ? null : 80, currency: 'USD', transDt: null,
+    }));
+    return r.fulfill({json: {data: {draftId: 'sync', items, notice: '동기화 후보 3건', positionSync: true,
+      positionDetails: {1:'AAPL 10주 → 12주', 2:'GOOGL 10주 → 12주', 3:'NVDA 10주 → 8주'}}}});
+  });
+  await page.route('**/trades/capture/confirm', r => {
+    confirmed = r.request().postDataJSON().items;
+    return r.fulfill({ json: { data: { savedCount: 2, failedCount: 0,
+      results: confirmed.map((item,i) => ({...item,lineNo:i+1,saved:true})) } } });
+  });
+  await page.goto('/?tab=assistant');
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', {name:'잔고 캡처 첨부'}).click();
+  await (await picker).setFiles({name:'demo.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')});
+  expect(uploaded).toBe(false);
+  await page.getByRole('button', {name:'잔고 분석'}).click();
+  await expect(page.getByText('GOOGL 10주 → 12주')).toBeVisible();
+  expect(uploaded).toBe(true);
+  await page.getByLabel('공통 거래일').fill('2026-12-31');
+  const save = page.getByRole('button', {name:'저장',exact:true});
+  await expect(save).toBeDisabled();
+  await page.getByRole('checkbox', {name:/NVDA/}).uncheck();
+  expect(confirmed).toHaveLength(0);
+  await save.click();
+  await expect.poll(() => confirmed.map(x => x.stockCd)).toEqual(['AAPL','GOOGL']);
+  expect(confirmed.every(x => x.transDt === '2026-12-31')).toBeTruthy();
+});

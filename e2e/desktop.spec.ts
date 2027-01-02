@@ -936,6 +936,35 @@ test('포트폴리오 전환 중 기존 카드를 유지하고 늦은 응답을 
   expect(errors).toEqual([]);
 });
 
+test('자산 추이 기간은 현재 보유 종목의 재매수 이후만 표시한다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-27T03:00:00Z'));
+  const errors = await mockDashboard(page);
+  const buy = { stockCd: 'AAPL', currency: 'USD', qty: 1, price: 80, amount: 80, transType: 'BUY' };
+  await page.route('**/portfolios/dashboard', r => r.fulfill({ json: { data: {
+    portfolios: [{ portfolioId: 1, portfolioNm: '계좌' }], activePortfolioId: 1,
+    positions: [{ ...buy, holdQty: 1, buyAmount: 80, buyPrice: 80, closePrice: 120 }],
+    transactions: [
+      { ...buy, transId: 1, transDt: '2023-01-03' },
+      { ...buy, transId: 2, transDt: '2023-05-01', transType: 'SELL' },
+      { ...buy, transId: 3, transDt: '2024-12-20' },
+    ],
+  } } }));
+  await page.route('**/history/batch?**', r => {
+    const years = new URL(r.request().url()).searchParams.get('years');
+    const dates = ['2026-01-05','2026-10-02','2026-12-01','2026-12-22','2026-12-24'];
+    if (years) dates.unshift('2023-01-03','2024-12-20');
+    return r.fulfill({ json: { data: dates.map((date, i) => ({ stockCd: 'AAPL', date, close: 100 + i })) } });
+  });
+  await page.goto('/?tab=portfolio');
+  const period = page.getByLabel('자산 추이 기간');
+  await expect(period).toHaveValue('3개월');
+  for (const [label, start] of [['일주일','2026-12-22'],['한 달','2026-12-01'],['3개월','2026-10-02'],['1년','2026-01-05'],['전체','2024-12-20']]) {
+    await period.selectOption(label);
+    await expect(page.locator('.trend-card')).toContainText(start + ' ~ 2026-12-24');
+  }
+  expect(errors).toEqual([]);
+});
+
 test('종가 응답이 늦어도 자산 추이 차트를 유지하고 계좌와 함께 교체한다', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-27T03:00:00Z'));
   const errors = await mockDashboard(page);

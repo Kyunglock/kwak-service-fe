@@ -32,3 +32,22 @@ export async function loadPriceHistory(
     return { codes, points: [], failed: true };
   }
 }
+
+// Multi-year requests are supported for a single ticker only. Limit concurrency.
+export async function loadOlderCloses(key: string, signal: AbortSignal): Promise<Point[]> {
+  const jobs: [string, string, number][] = JSON.parse(key);
+  const result: Point[] = [];
+  async function worker() {
+    while (jobs.length && !signal.aborted) {
+      const [codes, currency, years] = jobs.shift()!;
+      const response = await api.get<{ data: Point[] }>('/api/v1/stocks/price/history/batch', {
+        params: { codes, years }, signal,
+      });
+      for (const p of response.data.data ?? []) {
+        if (p.stockCd === codes && (currency !== 'USD' || isUsSession(p.date))) result.push(p);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, worker));
+  return result;
+}

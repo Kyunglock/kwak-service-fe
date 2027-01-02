@@ -1,14 +1,14 @@
-import { priceSessions, principalTrend } from './priceTrend';
+import { openSessions, openTrades, priceSessions, principalTrend, trendPeriods, trendStart, type TrendPeriod } from './priceTrend';
 import { dailySnapshots, type ComparisonPeriod } from './dailyAllocation';
 import { valuationQuote } from '../assistant/stockLabel';
 import { PortfolioActions } from './PortfolioActions';
 import { comparisonPoints, todayKst, type BriefRange } from './briefingDates';
 import { AllocationDonut } from './AllocationDonut';
-import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { dividendLoader } from '@/app/services/dividendService';
 import { DividendCard } from './DividendCard';
 import type { PortfolioItemResponse, TransactionResponse, StockPrice } from '@/app/types';
-import type { Point, PriceHistory } from './portfolioPriceHistory';
+import { loadOlderCloses, type Point, type PriceHistory } from './portfolioPriceHistory';
 import { useCurrency } from '@/app/contexts/CurrencyContext';
 import { PortfolioBriefing } from './PortfolioBriefing';
 import { PortfolioGrid } from './PortfolioGrid';
@@ -51,7 +51,8 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
   const [selected, select] = useState('');
   const [historyCode, filterHistory] = useState('');
   const [briefRange, setBriefRange] = useState<BriefRange | null>(null);
-  const [months, setMonths] = useState(3);
+  const [range, setRange] = useState<TrendPeriod>('3개월');
+  const [older, setOlder] = useState<{ key: string; points: Point[] | null }>();
   const [detailMonths, setDetailMonths] = useState(1);
   const [sort, setSort] = useState<{ key: 'value' | 'pct' | 'weight'; dir: number }>({
     key: 'value',
@@ -97,12 +98,37 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
     .map((p) => ({ ...p, weight: total ? (p.value * 100) / total : 0 }))
     .sort((a, b) => (a[sort.key] - b[sort.key]) * sort.dir);
   const item = rows.find((r) => r.stockCd === selected) ?? rows[0];
-  const start = cutoff(months),
-    detailStart = cutoff(detailMonths);
+  const detailStart = cutoff(detailMonths);
+  const today = todayKst();
+  const activeTrades = useMemo(() => openTrades(positions, transactions, today), [positions, transactions, today]);
+  const historyKey = useMemo(() => {
+    const jobs = new Map<string, [string, string, number]>();
+    for (const t of activeTrades) {
+      if (t.transType !== 'BUY' || jobs.has(t.stockCd) || t.transDt >= trendStart(today, '1년')) continue;
+      const years = Number(today.slice(0,4)) - Number(t.transDt.slice(0,4)) + 1;
+      jobs.set(t.stockCd, [t.stockCd, t.currency, Math.min(20, years)]);
+    }
+    return JSON.stringify([...jobs.values()]);
+  }, [activeTrades, today]);
+  const extended = range === '전체' && !briefRange && historyKey !== '[]';
+  const loaded = older?.key === historyKey ? older.points : undefined;
+  useEffect(() => {
+    if (!extended || loaded) return;
+    const controller = new AbortController();
+    loadOlderCloses(historyKey, controller.signal).then(data => {
+      if (!controller.signal.aborted) setOlder({ key: historyKey, points: data });
+    }).catch(() => {
+      if (!controller.signal.aborted) setOlder({ key: historyKey, points: null });
+    });
+    return () => controller.abort();
+  }, [extended, historyKey, loaded]);
   const trades = [...transactions].sort((a, b) => a.transDt.localeCompare(b.transDt));
   const trend = priceSessions(points, trades, convert);
-  const selectedSessions = briefRange ? comparisonPoints(trend, briefRange) : trend.filter(p => p.date >= start);
-  const adjusted = principalTrend(selectedSessions, cost);
+  const start = trendStart(today, range);
+  const chartPoints = extended && loaded ? [...loaded, ...points] : points;
+  const currentTrend = openSessions(chartPoints, activeTrades, convert);
+  const selectedSessions = briefRange ? comparisonPoints(currentTrend, briefRange) : currentTrend.filter(p => p.date >= start);
+  const adjusted = principalTrend(extended && !loaded ? [] : selectedSessions, cost);
   const lastReturn = adjusted[adjusted.length - 1]?.returnPct ?? 0;
   function chart(series: { date: string; value: number }[], principal?: number) {
     return series.length < 2 ? (
@@ -189,7 +215,11 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
           <h3>
             자산 추이 <small>주가 등락률 기준</small>
           </h3>
-          {briefRange ? <small>{briefRange.days === 1 ? '직전 거래일 대비' : briefRange.end === todayKst() ? '최근 ' + briefRange.days + '일' : briefRange.start.slice(5) + ' ~ ' + briefRange.end.slice(5)}</small> : period('자산 추이', months, setMonths)}
+          {briefRange ? <small>{briefRange.days === 1 ? '직전 거래일 대비' : briefRange.end === todayKst() ? '최근 ' + briefRange.days + '일' : briefRange.start.slice(5) + ' ~ ' + briefRange.end.slice(5)}</small> :
+            <select aria-label="자산 추이 기간" value={range} onChange={e => setRange(e.target.value as TrendPeriod)}
+              className="rounded-lg border border-border bg-card px-2 py-1 text-sm">
+              {trendPeriods.map(label => <option key={label}>{label}</option>)}
+            </select>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm tabular-nums">
           <small>┄ 투자원금 {fmt(cost)}</small>
@@ -197,9 +227,12 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
             기간 수익률 {lastReturn > 0 ? '+' : ''}{lastReturn.toFixed(2)}%
           </strong>}
         </div>
-        <div className="min-h-0 flex-1">{cost > 0 ? chart(adjusted, cost) :
+        <div className="min-h-0 flex-1">{extended && !loaded ?
+          <p className="py-12 text-center text-sm">{loaded === null ? '과거 종가를 불러오지 못했습니다.' : '전체 기간 종가를 불러오는 중입니다.'}</p>
+          : cost > 0 ? chart(adjusted, cost) :
           <small>투자원금이 없어 환산액을 계산할 수 없습니다.</small>}</div>
-        <small>현재 보유 종목의 매입금액에 일별 등락률을 누적합니다. 매매는 다음 거래일부터 비중에 반영하며 환율은 고정합니다.</small>
+        <small>{adjusted.length > 0 && adjusted[0].date + ' ~ ' + adjusted[adjusted.length - 1].date + ' · '}
+          현재 보유 종목의 매수 이후 등락률을 원금에 누적합니다. 매매는 다음 거래일부터 반영하고 환율은 고정합니다.</small>
       </section>
       <AllocationDonut snapshots={snapshots} mode="섹터" briefing={!!briefRange} holdings={holdings} format={fmt} />
       <section className="desk-panel">

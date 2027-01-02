@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { priceSessions, principalTrend } from './priceTrend';
+import { openSessions, openTrades, priceSessions, principalTrend, trendStart } from './priceTrend';
 
 const buy = { stockCd: 'A', qty: 1, transDt: '2026-01-01', transType: 'BUY' as const, currency: 'USD' };
 const quotes = (prices: number[], stockCd = 'A') =>
@@ -25,4 +25,32 @@ it('전량 매도 후 재진입할 때 미보유 기간의 등락을 제외한�
   const sessions = priceSessions(quotes([100,90,120,132]), [buy,
     { ...buy, transType: 'SELL', transDt: '2026-01-02' }, { ...buy, transDt: '2026-01-03' }], fx);
   expect(principalTrend(sessions, 100)[3].value).toBeCloseTo(99);
+});
+
+it('현재 보유 수량을 역산해 과거 보유분과 전량 매도한 다른 종목을 제외한다', () => {
+  const position = { stockCd: 'A', currency: 'USD', buyDt: '2026-01-01', holdQty: 2 };
+  const trades = openTrades([position], [
+    { ...buy, transId: 1 },
+    { ...buy, transId: 2, stockCd: 'B' },
+    { ...buy, transId: 3, transDt: '2026-01-03', transType: 'SELL' },
+    { ...buy, transId: 4, transDt: '2026-01-03', qty: 3 },
+    { ...buy, transId: 5, transDt: '2026-01-04', transType: 'SELL' },
+  ], '2026-01-05');
+  expect(trades.map(t => t.transDt)).toEqual(['2026-01-03','2026-01-04']);
+  const sessions = openSessions([...quotes([100,200,50,55]), ...quotes([10,20,30,40,50], 'B')], trades, fx);
+  expect(sessions.map(s => s.date)).toEqual(['2026-01-03','2026-01-04']);
+  expect(principalTrend(sessions, 100)[1].returnPct).toBeCloseTo(10);
+});
+
+it('매수 전의 다른 종목 종가로 거래일을 만들지 않는다', () => {
+  const trades = openTrades([{ stockCd: 'A', currency: 'USD', buyDt: '2026-01-03', holdQty: 1 }], [], '2026-01-05');
+  expect(openSessions(quotes([10,20,30,40]), trades, fx).map(s => s.date)).toEqual(['2026-01-03','2026-01-04']);
+});
+
+it('주간과 월말, 윤년, 전체 기간의 경계를 구한다', () => {
+  expect(trendStart('2026-01-03','일주일')).toBe('2025-12-27');
+  expect(trendStart('2024-03-31','한 달')).toBe('2024-02-29');
+  expect(trendStart('2026-05-31','3개월')).toBe('2026-02-28');
+  expect(trendStart('2024-02-29','1년')).toBe('2023-02-28');
+  expect(trendStart('2026-05-31','전체')).toBe('');
 });

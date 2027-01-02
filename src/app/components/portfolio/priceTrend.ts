@@ -1,4 +1,5 @@
-import type { TransactionResponse } from '@/app/types';
+import { shiftDate } from './briefingDates';
+import type { PortfolioItemResponse, TransactionResponse } from '@/app/types';
 import type { Point } from './portfolioPriceHistory';
 
 type Trade = Pick<TransactionResponse, 'stockCd' | 'transDt' | 'transType' | 'qty' | 'currency'>;
@@ -54,4 +55,51 @@ export function principalTrend(sessions: Session[], principal: number) {
     if (i > 0) index *= factor;
     return { date, value: principal * index, returnPct: (index - 1) * 100 };
   });
+}
+
+export const trendPeriods = ['일주일', '한 달', '3개월', '1년', '전체'] as const;
+export type TrendPeriod = typeof trendPeriods[number];
+
+export function trendStart(today: string, period: TrendPeriod) {
+  if (period === '전체') return '';
+  if (period === '일주일') return shiftDate(today, -7);
+  const date = new Date(today);
+  const months = period === '1년' ? 12 : period === '3개월' ? 3 : 1;
+  date.setUTCMonth(date.getUTCMonth() - months + 1, 0);
+  date.setUTCDate(Math.min(date.getUTCDate(), Number(today.slice(8))));
+  return date.toISOString().slice(0, 10);
+}
+
+// Walk backwards from the actual balance. Once the balance was zero, earlier trades
+// belong to a closed position, including a sale and repurchase on the same date.
+export function openTrades(positions: Pick<PortfolioItemResponse, 'stockCd' | 'currency' | 'holdQty' | 'buyDt'>[],
+  transactions: (Trade & { transId: number })[], today: string) {
+  const remaining = new Map(positions.filter(p => p.holdQty > 0).map(p => [p.stockCd, p.holdQty]));
+  const result: Trade[] = [];
+  const sorted = [...transactions].sort((a,b) => b.transDt.localeCompare(a.transDt) || b.transId - a.transId);
+  for (const t of sorted) {
+    const qty = remaining.get(t.stockCd);
+    if (!qty || t.transDt.slice(0,10) > today) continue;
+    const used = t.transType === 'BUY' ? Math.min(qty, t.qty) : t.qty;
+    result.push({ ...t, qty: used });
+    const prior = qty + (t.transType === 'BUY' ? -used : used);
+    if (prior < 1e-10) remaining.delete(t.stockCd);
+    else remaining.set(t.stockCd, prior);
+  }
+  for (const p of positions) {
+    const qty = remaining.get(p.stockCd);
+    if (qty && p.buyDt && p.buyDt <= today) result.push({ ...p, qty, transDt: p.buyDt, transType: 'BUY' });
+  }
+  return result.reverse().sort((a,b) => a.transDt.localeCompare(b.transDt));
+}
+
+export function openSessions(points: Point[], trades: Trade[], convert: (amount: number, currency: string) => number) {
+  const starts = new Map<string, string>();
+  for (const t of trades) {
+    if (t.transType === 'BUY' && !starts.has(t.stockCd)) starts.set(t.stockCd, t.transDt.slice(0,10));
+  }
+  return priceSessions(points.filter(p => {
+    const start = starts.get(p.stockCd);
+    return start && p.date >= start;
+  }), trades, convert).filter(p => p.value > 0);
 }

@@ -994,6 +994,14 @@ for (const width of [320, 390, 1440]) {
     await expect(currency.locator('circle')).toHaveCount(1);
     await expect(currency.locator('.allocation-center')).toContainText('100.0%');
     await expect(currency.locator('.allocation-legend')).toContainText('$7,210.00');
+    for (const card of [sector, stock, currency]) {
+      await card.getByRole('button', { name: '하루 변화' }).click();
+      await expect(card).toContainText('매매 0.00%p');
+      await expect(card).toContainText('주가');
+      await expect(card).toContainText('종가 → 현재');
+      expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await card.getByRole('button', { name: '현재 비중' }).click();
+    }
     for (const card of [sector, stock, currency]) expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(errors).toEqual([]);
   });

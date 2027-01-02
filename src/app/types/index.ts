@@ -244,6 +244,8 @@ export interface PortfolioItemResponse {
   sectorKo?: string;
   closePrice?: number;
   priceDt?: string;
+  priorDate?: string;
+  priorClose?: number;
 }
 
 export interface PortfolioItemAddRequest {

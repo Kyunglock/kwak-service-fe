@@ -1,3 +1,4 @@
+import { dailySnapshots } from './dailyAllocation';
 import { valuationQuote } from '../assistant/stockLabel';
 import { PortfolioActions } from './PortfolioActions';
 import { comparisonPoints, todayKst, type BriefRange } from './briefingDates';
@@ -87,6 +88,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
       name: p.stockNmKo || p.stockNm || p.stockCd,
     };
   });
+  const snapshots = dailySnapshots(holdings, transactions, byCode, convert, todayKst());
   const total = holdings.reduce((a, p) => a + p.value, 0),
     cost = holdings.reduce((a, p) => a + p.cost, 0);
   const rows = holdings
@@ -211,7 +213,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
         </div>
         <div className="min-h-0 flex-1">{chart(briefRange ? comparisonPoints(trend, briefRange) : trend.filter(point => point.date >= start))}</div>
       </section>
-      <AllocationDonut mode="섹터" briefing={!!briefRange} holdings={holdings} format={fmt} />
+      <AllocationDonut snapshots={snapshots} mode="섹터" briefing={!!briefRange} holdings={holdings} format={fmt} />
       <section className="desk-panel">
         <h3>
           보유 종목 <small>선택한 종목은 종목 상세 카드에 표시됩니다.</small>
@@ -289,8 +291,8 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
       </section>
       <DividendCard range={briefRange} key={"dividends-" + portfolioId} positions={positions} load={loadDividends} />
       <DividendCard range={briefRange} key={"monthly-" + portfolioId} positions={positions} load={loadDividends} monthly />
-      <AllocationDonut mode="종목" briefing={!!briefRange} holdings={holdings} format={fmt} />
-      <AllocationDonut mode="통화" briefing={!!briefRange} holdings={holdings} format={fmt} />
+      <AllocationDonut snapshots={snapshots} mode="종목" briefing={!!briefRange} holdings={holdings} format={fmt} />
+      <AllocationDonut snapshots={snapshots} mode="통화" briefing={!!briefRange} holdings={holdings} format={fmt} />
       <section className="desk-panel" aria-label="종목 상세">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3>종목 상세</h3>

@@ -1169,12 +1169,12 @@ for (const width of [1366, 390]) {
         await button('7일').click();
         await expect(spot).toHaveAttribute('data-target', id);
         if (split) {
-          await expect(insight.locator('dd')).toHaveText(['—', '—']);
+          await expect(insight.locator('dd')).toHaveText(['+$300.00', '+30.00%']);
           await expect(page.locator('.holding-scroll button[aria-current] .holding-amount small')).toHaveText('+32.50%');
         } else if (id === 'stocks') {
-          await expect(insight.locator('dd')).toHaveText(['—', '—']);
+          await expect(insight.locator('dd')).toHaveText(['+$300.00', '+30.00%']);
         } else {
-          await expect(insight).toContainText('비교 보류');
+          await expect(insight).toContainText('+3.52%p');
         }
         await button('기간 설정').click();
         await button('30일').click();
@@ -1304,7 +1304,7 @@ for (const width of [320, 390, 1366]) {
     await expect(insight).toContainText(expected);
     if (width === 320) {
       await expect(insight).toContainText('전체 7종목 중 6종목 기준');
-      await expect(insight).toContainText('종가 누락으로 제외 · AAPL (2026-01-05)');
+      await expect(insight).toContainText('종가 누락으로 제외 · AAPL');
       await expect(insight.locator('.balance-path b')).toHaveText('$5,940.00');
     } else {
       await expect(insight).toHaveAttribute('data-move', 'down');
@@ -1312,7 +1312,7 @@ for (const width of [320, 390, 1366]) {
     }
     await page.getByRole('button', { name: '기간 설정', exact: true }).click();
     await page.getByRole('button', { name: '30일', exact: true }).click();
-    await expect(insight).toContainText(width === 320 ? '+$540.00 (+10.00%)' : '+$630.00 (+10.00%)');
+    await expect(insight).toContainText(width === 320 ? '+$640.00 (+10.16%)' : '+$630.00 (+10.00%)');
     if (width !== 320) {
       await expect(insight.locator('.balance-path span')).toHaveText('$6,300.00');
       await expect(insight).toHaveAttribute('data-move', 'up');
@@ -1797,7 +1797,7 @@ for (const width of [1366, 390]) {
       const code = await spot.getAttribute('data-stock');
       if (code === 'AAPL') {
         await expect(insight).toContainText('+5.00%');
-        await expect(insight).not.toContainText('종가 기준');
+        await expect(insight).toContainText('12/30 → 12/31 종가 기준');
       } else {
         await expect(insight).toContainText('삼성전자');
         await expect(insight).toContainText('+10.00%');

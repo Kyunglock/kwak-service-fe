@@ -1,3 +1,4 @@
+import { withExchangeRate } from "@/app/contexts/withExchangeRate";
 import { openSessions, openTrades, priceSessions, principalTrend, trendPeriods, trendStart, type TrendPeriod } from './priceTrend';
 import { dailySnapshots, type ComparisonPeriod } from './dailyAllocation';
 import { valuationQuote } from '../assistant/stockLabel';
@@ -43,7 +44,7 @@ function Spark({ values }: { values: number[] }) {
     </svg>
   );
 }
-export function HoldingsDesk({ onAddClick, portfolioId, history, positions, transactions, stockPrices, children }: Props) {
+function HoldingsDeskView({ onAddClick, portfolioId, history, positions, transactions, stockPrices, children }: Props) {
   const loadDividends = useMemo(() => dividendLoader(portfolioId), [portfolioId]);
   const { convert, currency } = useCurrency();
   const fmt = (v: number) =>
@@ -333,3 +334,5 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
     </PortfolioGrid>
   );
 }
+
+export const HoldingsDesk = withExchangeRate(HoldingsDeskView);

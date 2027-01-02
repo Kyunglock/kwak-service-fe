@@ -1,11 +1,12 @@
 import { useCurrency } from "@/app/contexts/CurrencyContext";
 
 export function CurrencyToggleButton() {
-  const { currency, toggleCurrency } = useCurrency();
+  const { currency, toggleCurrency, rateLabel } = useCurrency();
   const isKRW = currency === "KRW";
 
   return (
     <button
+      title={rateLabel}
       onClick={toggleCurrency}
       className="flex items-center gap-0.5 rounded-full border border-border bg-muted p-0.5 text-xs font-semibold shadow-paper transition-colors hover:border-primary/40"
       aria-label="통화 전환"

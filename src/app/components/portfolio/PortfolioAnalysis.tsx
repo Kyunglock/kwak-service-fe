@@ -1,3 +1,4 @@
+import { withExchangeRate } from "@/app/contexts/withExchangeRate";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Card } from "@/app/components/ui/layout/card";
 import { TrendingUp, TrendingDown, PieChart as PieChartIcon, BarChart3 } from "lucide-react";
@@ -9,7 +10,7 @@ import { getTransactionsByPortfolio } from "@/app/services/transactionService";
 import { getStocksWithPrice, type StockWithPrice } from "@/app/services/stockService";
 import { getDividendsByPortfolio } from "@/app/services/dividendService";
 import { predictNextExDate, predictNextPaymentDate } from "@/app/utils/dividend";
-import { useCurrency, EXCHANGE_RATE } from "@/app/contexts/CurrencyContext";
+import { useCurrency } from "@/app/contexts/CurrencyContext";
 import { CurrencyToggleButton } from "@/app/components/ui/CurrencyToggleButton";
 import { CHART_COLORS_10, THEME, chartLabelColor } from "@/app/theme/tokens";
 
@@ -203,7 +204,7 @@ interface PortfolioAnalysisProps {
   isLoading?: boolean;
 }
 
-export function PortfolioAnalysis({
+function PortfolioAnalysisView({
   stockPrices,
   embedded = false,
   portfolioId: portfolioIdProp,
@@ -212,7 +213,7 @@ export function PortfolioAnalysis({
   stocks: stocksProp,
   isLoading: isLoadingProp,
 }: PortfolioAnalysisProps) {
-  const { currency, convert } = useCurrency();
+  const { currency, convert, rateLabel } = useCurrency();
   const [trendPeriod, setTrendPeriod] = useState<TrendPeriod>('month');
   const [dividendMap, setDividendMap] = useState<Record<string, DividendHistoryRecord[]>>({});
 
@@ -406,7 +407,7 @@ export function PortfolioAnalysis({
   }, [positions, stocks, getCurrentPrice, convert, currency]);
 
   const hasBothCurrencies = usdCount > 0 && krwCount > 0;
-  const exchangeNote = hasBothCurrencies ? `(환율 ${EXCHANGE_RATE.toLocaleString()}원 기준 환산)` : "";
+  const exchangeNote = hasBothCurrencies ? `(${rateLabel})` : "";
 
 
   return (
@@ -594,3 +595,5 @@ export function PortfolioAnalysis({
     </div>
   );
 }
+
+export const PortfolioAnalysis = withExchangeRate(PortfolioAnalysisView);

@@ -1,3 +1,4 @@
+import { withExchangeRate } from "@/app/contexts/withExchangeRate";
 import { Card } from "@/app/components/ui/layout/card";
 import { Button } from "@/app/components/ui/form/button";
 import { Briefcase, Plus, Loader2, TrendingUp, TrendingDown } from "lucide-react";
@@ -16,7 +17,7 @@ interface PositionListProps {
   onAddClick: () => void;
 }
 
-export function PositionList({ positions, loading, stockPrices, stocks = [], onAddClick }: PositionListProps) {
+function PositionListView({ positions, loading, stockPrices, stocks = [], onAddClick }: PositionListProps) {
   const { convert, currency } = useCurrency();
 
   // 실시간(SSE) 시세가 있으면 우선, 없으면 포지션에 embed된 최근 종가 사용
@@ -262,3 +263,5 @@ export function PositionList({ positions, loading, stockPrices, stocks = [], onA
     </div>
   );
 }
+
+export const PositionList = withExchangeRate(PositionListView);

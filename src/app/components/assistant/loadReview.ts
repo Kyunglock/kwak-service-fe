@@ -3,6 +3,7 @@ import {
   needsRates,
   benchmarkPricesInUsd,
 } from "./reviewCurrency";
+import { latestQuote } from "@/app/services/exchangeRate";
 import api from "@/app/utils/apiClient";
 import { getPortfolioDetail } from "@/app/services/portfolioService";
 import { getDividendHistory } from "@/app/services/marketDividendService";
@@ -62,7 +63,11 @@ export async function loadReview(
     ? records.filter((t) => t.transType === "BUY")
     : records;
   if (!input.length) return { answer: "비교할 매수 기록이 없어요." };
-  const fx = needsRates(input, topic) ? await rates() : {};
+  const needsFx = needsRates(input, topic);
+  const [fx, quote] = await Promise.all([
+    needsFx ? rates() : {},
+    needsFx && topic === "profit" ? latestQuote().catch(() => undefined) : undefined,
+  ]);
   const { groups, notes } = prepareReview(input, topic, fx, today);
   const trades = groups.flat();
   if (!trades.length) return { answer: notes.join("\n") };
@@ -99,7 +104,7 @@ export async function loadReview(
   const summaries =
     topic === "profit"
       ? groups.map((group) =>
-          profitSummary(text, group, prices, divs, today, fx),
+          profitSummary(text, group, prices, divs, today, fx, quote),
         )
       : [];
   const sections = groups.map((group, i) => {

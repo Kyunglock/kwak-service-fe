@@ -1,3 +1,4 @@
+import { withExchangeRate } from "@/app/contexts/withExchangeRate";
 import { DividendForecast } from "./DividendForecast";
 import { tickerLabel } from "./stockLabel";
 import { useState, useEffect } from 'react';
@@ -8,7 +9,7 @@ import type { PortfolioItemResponse, DividendHistoryRecord } from '@/app/types';
 import { CurrencyToggleButton } from '../ui/CurrencyToggleButton';
 import { InsightsDashboard } from '../market/InsightsDashboard';
 
-export function AnalysisPanel({ title, id }: { title: string; id: number }) {
+function AnalysisPanelView({ title, id }: { title: string; id: number }) {
   const { convert, currency } = useCurrency();
   const [rows, setRows] = useState<PortfolioItemResponse[]>();
   const [div, setDiv] = useState<Record<string, DividendHistoryRecord[]>>({});
@@ -141,3 +142,5 @@ export function AnalysisPanel({ title, id }: { title: string; id: number }) {
     </div>
   );
 }
+
+export const AnalysisPanel = withExchangeRate(AnalysisPanelView);

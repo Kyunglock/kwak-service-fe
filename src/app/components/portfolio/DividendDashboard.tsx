@@ -1,3 +1,4 @@
+import { withExchangeRate } from "@/app/contexts/withExchangeRate";
 import { useState, useEffect, useCallback } from "react";
 import { DollarSign, TrendingUp, ChevronRight, CalendarDays, Clock, Banknote } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
@@ -6,7 +7,7 @@ import { getPortfoliosByUser } from "@/app/services/portfolioService";
 import { getPortfolioItems } from "@/app/services/portfolioItemService";
 import { getRecentDividendHistoryBatch } from "@/app/services/marketDividendService";
 import type { PortfolioItemResponse, DividendHistoryRecord } from "@/app/types";
-import { useCurrency, EXCHANGE_RATE } from "@/app/contexts/CurrencyContext";
+import { useCurrency } from "@/app/contexts/CurrencyContext";
 import { CurrencyToggleButton } from "@/app/components/ui/CurrencyToggleButton";
 import { predictNextExDate, predictNextPaymentDate } from "@/app/utils/dividend";
 import { CHART_COLORS_10, chartLabelColor } from "@/app/theme/tokens";
@@ -73,8 +74,8 @@ const renderLabel = ({
   );
 };
 
-export function DividendDashboard() {
-  const { currency, convert } = useCurrency();
+function DividendDashboardView() {
+  const { currency, convert, rateLabel } = useCurrency();
   const [portfolioId, setPortfolioId] = useState<number>(0);
   const [stockDividends, setStockDividends] = useState<StockDividendInfo[]>([]);
   const [nextDividendInfo, setNextDividendInfo] = useState<NextDividendInfo | null>(null);
@@ -269,7 +270,7 @@ export function DividendDashboard() {
               </div>
             )}
             {currency === "KRW" && (
-              <p className="text-xs opacity-60 mt-2">환율 {EXCHANGE_RATE.toLocaleString()}원 기준 환산</p>
+              <p className="text-xs opacity-60 mt-2">{rateLabel}</p>
             )}
           </Card>
 
@@ -540,3 +541,5 @@ export function DividendDashboard() {
     </div>
   );
 }
+
+export const DividendDashboard = withExchangeRate(DividendDashboardView);

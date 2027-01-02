@@ -1710,7 +1710,7 @@ test('잔고 캡처에서 선택한 종목만 공통 거래일로 저장한다',
   await page.goto('/?tab=assistant');
   const picker = page.waitForEvent('filechooser');
   await page.getByRole('button', {name:'잔고 캡처 첨부'}).click();
-  await (await picker).setFiles({name:'demo.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')});
+  await (await picker).setFiles({name:'demo.png',mimeType:'image/png',buffer:await page.screenshot({clip:{x:0,y:0,width:32,height:32}})});
   expect(uploaded).toBe(false);
   await page.getByRole('button', {name:'잔고 분석'}).click();
   await expect(page.getByText('GOOGL 10주 → 12주')).toBeVisible();

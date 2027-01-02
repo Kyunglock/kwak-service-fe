@@ -31,6 +31,8 @@ async function mockDashboard(page: import('@playwright/test').Page, account: { l
     const req = route.request();
     if (!['xhr', 'fetch', 'eventsource'].includes(req.resourceType())) return route.continue();
     const path = new URL(req.url()).pathname;
+    if (path.endsWith('/exchange-rates/latest'))
+      return route.fulfill({ json: { rate: 1400, observedAt: new Date().toISOString() } });
     let data: unknown = null;
     if (path.endsWith('/portfolios/1/briefing-news')) data = [
       { ticker: 'AMD', title: 'AMD 관련 기사', date: '2026-12-24' },
@@ -1756,4 +1758,72 @@ test('올해 배당금 예상에서 월과 종목을 선택해 세부 금액을 
   await expect(panel.locator('.df-breakdown').filter({ hasText: '2 USD' })).toBeVisible();
   await panel.getByText('연간 보기').click();
   await expect(panel.locator('.df-stock')).toHaveCount(3);
+});
+
+for (const width of [1366, 390]) {
+  test('미국만 개장한 날에도 국내 종목은 국내 직전 거래일로 브리핑한다 ' + width, async ({ page }, info) => {
+    await page.clock.setFixedTime(new Date('2027-01-02T03:00:00Z'));
+    const errors = await mockDashboard(page);
+    await page.setViewportSize({ width, height: 844 });
+    const positions = [
+      { stockCd: '005930.KS', stockNmKo: '삼성전자', sectorKo: '기술주', currency: 'KRW', holdQty: 2, buyPrice: 90000, buyAmount: 180000,
+        priceDt: '2026-12-30', closePrice: 110000, priorDate: '2026-12-29', priorClose: 100000 },
+      { stockCd: 'AAPL', sectorKo: '통신', currency: 'USD', holdQty: 1, buyPrice: 90, buyAmount: 90, closePrice: 105 },
+    ];
+    const transactions = positions.map((p, i) => ({ ...p, transId: i, transDt: '2026-01-02', transType: 'BUY',
+      qty: p.holdQty, price: p.buyPrice, amount: p.buyAmount }));
+    await page.route('**/portfolios/dashboard', r => r.fulfill({ json: { data: {
+      activePortfolioId: 1, portfolios: [{ portfolioId: 1, portfolioNm: '계좌' }], positions, transactions,
+    } } }));
+    await page.route('**/history/batch?*', r => r.fulfill({ json: { data: [
+      { stockCd: 'AAPL', date: '2026-12-30', close: 100 }, { stockCd: 'AAPL', date: '2026-12-31', close: 105 },
+    ] } }));
+    await page.goto('/?tab=portfolio');
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await button('브리핑').click();
+    await expect(button('기간 설정')).toContainText('12-31');
+    const insight = page.locator('.brief-insight');
+    await expect(insight).toContainText('12/31 변동');
+    await expect(insight).toContainText('+$19.29 (+7.94%)');
+    await expect(insight).toContainText('국내 12/29 → 12/30 종가 기준');
+    await expect(insight).not.toContainText('제외');
+    await page.screenshot({ path: info.outputPath('summary.png') });
+    await page.locator('.brief-panel nav').getByRole('button', { name: /비중/ }).click();
+    await expect(insight).toContainText('1.12%p');
+    await expect(insight).toContainText('국내 12/29 → 12/30 종가 기준');
+    await page.locator('.brief-panel nav').getByRole('button', { name: '보유 종목', exact: true }).click();
+    const spot = page.locator('.brief-spot');
+    for (let i = 0; i < 2; i++) {
+      const code = await spot.getAttribute('data-stock');
+      if (code === 'AAPL') {
+        await expect(insight).toContainText('+5.00%');
+        await expect(insight).not.toContainText('종가 기준');
+      } else {
+        await expect(insight).toContainText('삼성전자');
+        await expect(insight).toContainText('+10.00%');
+        await expect(insight).toContainText('12/29 → 12/30 종가 기준');
+        await page.screenshot({ path: info.outputPath('domestic.png') });
+      }
+      if (!i) {
+        await button('다음').click();
+        await expect(spot).not.toHaveAttribute('data-stock', code!);
+      }
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+test('국내 종목만 있으면 종가 이력이 없어도 국내 직전 거래일로 요약한다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-02T03:00:00Z'));
+  await mockDashboard(page);
+  const positions = [{ stockCd: '005930.KS', stockNmKo: '삼성전자', currency: 'KRW', holdQty: 2, buyPrice: 90000, buyAmount: 180000,
+    priceDt: '2026-12-30', closePrice: 110000, priorDate: '2026-12-29', priorClose: 100000 }];
+  await page.route('**/portfolios/dashboard', r => r.fulfill({ json: { data: {
+    activePortfolioId: 1, portfolios: [{ portfolioId: 1, portfolioNm: '계좌' }], positions, transactions: [],
+  } } }));
+  await page.route('**/history/batch?*', r => r.fulfill({ json: { data: [] } }));
+  await page.goto('/?tab=portfolio');
+  await page.getByRole('button', { name: '브리핑', exact: true }).click();
+  await expect(page.locator('.brief-insight')).toContainText('12/30 변동');
+  await expect(page.locator('.brief-insight')).toContainText('(+10.00%)');
 });

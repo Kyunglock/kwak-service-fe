@@ -1,5 +1,7 @@
 import { isUsSession } from './usSessions';
-export type BriefRange = { start: string; end: string; days: number };
+import { domesticCode } from '../assistant/stockLabel';
+// `before` marks the default range: domestic stocks then use their own last session before that date.
+export type BriefRange = { start: string; end: string; days: number; before?: string };
 
 const day = 86400000;
 export function todayKst() {
@@ -43,4 +45,30 @@ export function comparisonPoints<T extends {date: string}>(points: T[], range: B
     if (previous) selected.unshift(previous);
   }
   return selected;
+}
+
+type Quote = { date: string; close: number };
+type ClosingPrices = { stockCd: string; priceDt?: string; closePrice?: number; priorDate?: string; priorClose?: number };
+
+// KRX and US holidays differ, so the US session may have no domestic close.
+export function usesDomesticSession(stockCd: string, range: BriefRange) {
+  return !!range.before && domesticCode(stockCd);
+}
+
+export function closingQuotes(stock: ClosingPrices, points: Quote[]): Quote[] {
+  const closes = new Map<string, number>();
+  const add = (date?: string, close?: number) => {
+    if (date && close && close > 0) closes.set(date.slice(0, 10), close);
+  };
+  add(stock.priorDate, stock.priorClose);
+  add(stock.priceDt, stock.closePrice);
+  for (const point of points) add(point.date, point.close);
+  return Array.from(closes, ([date, close]) => ({ date, close }));
+}
+
+export function stockPoints(stock: ClosingPrices, points: Quote[], range: BriefRange): Quote[] {
+  if (!range.before || !domesticCode(stock.stockCd)) return comparisonPoints(points, range);
+  const merged = closingQuotes(stock, points);
+  const session = previousSession(range.before, [merged], false);
+  return session ? comparisonPoints(merged, dateRange(session, session)) : [];
 }

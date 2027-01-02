@@ -48,7 +48,7 @@ export function BriefingPeriod({ today, range, session, apply }: {
             className="rounded-lg border border-border bg-background p-2"/>
         </label>
         <p aria-live="polite" className="text-xs text-muted-foreground">{valid ?
-          (start === end ? '하루 선택 시 직전 거래일 종가와 비교합니다.' : '시작일과 종료일 포함 ' + dateRange(start,end).days + '일') :
+          (start === end ? '하루 선택 시 직전 거래일 종가와 비교합니다. 휴장일이면 그 전 마지막 거래일을 봅니다.' : '시작일과 종료일 포함 ' + dateRange(start,end).days + '일') :
           start && end && start > end ? '종료일을 시작일 이후로 선택하세요.' : min + ' ~ ' + today + ' 사이로 선택하세요.'}</p>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={() => dialog.current?.close()} className="rounded-lg px-4 py-2">취소</button>

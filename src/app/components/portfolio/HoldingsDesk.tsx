@@ -1,9 +1,9 @@
 import { withExchangeRate } from "@/app/contexts/withExchangeRate";
-import { openSessions, openTrades, priceSessions, principalTrend, trendPeriods, trendStart, type TrendPeriod } from './priceTrend';
+import { openSessions, openTrades, principalTrend, trendPeriods, trendStart, type TrendPeriod } from './priceTrend';
 import { dailySnapshots, type ComparisonPeriod } from './dailyAllocation';
 import { valuationQuote } from '../assistant/stockLabel';
 import { PortfolioActions } from './PortfolioActions';
-import { comparisonPoints, stockPoints, todayKst, type BriefRange } from './briefingDates';
+import { sessionPoints, stockPoints, todayKst, type BriefRange } from './briefingDates';
 import { AllocationDonut } from './AllocationDonut';
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { dividendLoader } from '@/app/services/dividendService';
@@ -124,11 +124,10 @@ function HoldingsDeskView({ onAddClick, portfolioId, history, positions, transac
     return () => controller.abort();
   }, [extended, historyKey, loaded]);
   const trades = [...transactions].sort((a, b) => a.transDt.localeCompare(b.transDt));
-  const trend = priceSessions(points, trades, convert);
   const start = trendStart(today, range);
   const chartPoints = extended && loaded ? [...loaded, ...points] : points;
   const currentTrend = openSessions(chartPoints, activeTrades, convert);
-  const selectedSessions = briefRange ? comparisonPoints(currentTrend, briefRange) : currentTrend.filter(p => p.date >= start);
+  const selectedSessions = briefRange ? sessionPoints(currentTrend, briefRange) : currentTrend.filter(p => p.date >= start);
   const adjusted = principalTrend(extended && !loaded ? [] : selectedSessions, cost);
   const lastReturn = adjusted[adjusted.length - 1]?.returnPct ?? 0;
   function chart(series: { date: string; value: number }[], principal?: number) {
@@ -186,7 +185,7 @@ function HoldingsDeskView({ onAddClick, portfolioId, history, positions, transac
   const renderBriefing = (cards: { id: string; label: string }[]) => (
     <PortfolioBriefing key={portfolioId} portfolioId={portfolioId}
       detailCode={item?.stockCd ?? ''}
-      setRange={setBriefRange} pricesReady={!!history && !history.failed} priceFailed={!!history?.failed} cards={cards.filter(c => c.id !== 'trend' && c.id !== 'history')} trend={trend} rows={rows} trades={trades} byCode={byCode}
+      setRange={setBriefRange} pricesReady={!!history && !history.failed} priceFailed={!!history?.failed} cards={cards.filter(c => c.id !== 'trend' && c.id !== 'history')} rows={rows} trades={trades} byCode={byCode}
       loadDividends={loadDividends} status={status} fmt={fmt} />
   );
   if (!item) return (

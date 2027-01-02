@@ -1,3 +1,4 @@
+import { withExchangeRate } from "@/app/contexts/withExchangeRate";
 import { Coins, RefreshCw } from "lucide-react";
 import { Card } from "@/app/components/ui/layout/card";
 import { useCurrency } from "@/app/contexts/CurrencyContext";
@@ -28,9 +29,9 @@ function parseContent(content: string | undefined): DividendInsightContent | nul
   }
 }
 
-export function DividendInsightCard({ insightResult, building }: Props) {
+function DividendInsightCardView({ insightResult, building }: Props) {
   const parsed = parseContent(insightResult?.content);
-  const { convert, currency } = useCurrency();
+  const { convert, currency, rate } = useCurrency();
 
   // ₩환산 월별 예상 배당금을 표시 통화로 변환해 막대 라벨용으로 축약 표기
   const fmtMonthAmt = (krwEquiv: number): string => {
@@ -53,7 +54,10 @@ export function DividendInsightCard({ insightResult, building }: Props) {
       ? `₩${Math.round(annualTotal).toLocaleString("ko-KR")}`
       : `$${annualTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-  const maxAmt = Math.max(...(parsed?.monthlyAmountsKrw ?? [0]), 0);
+  const amounts = parsed?.monthlyNativeUsd && parsed.monthlyNativeKrw && rate
+    ? parsed.monthlyNativeUsd.map((usd, i) => usd * rate + (parsed.monthlyNativeKrw?.[i] ?? 0))
+    : parsed?.monthlyAmountsKrw ?? [];
+  const maxAmt = Math.max(...amounts, 0);
 
   return (
     <Card className="p-0 gap-0 bg-card border-border overflow-hidden">
@@ -121,7 +125,7 @@ export function DividendInsightCard({ insightResult, building }: Props) {
               <p className="text-[11px] font-semibold text-muted-foreground mb-1.5">월별 예상 배당금</p>
               <div className="flex items-end gap-1 h-52">
                 {parsed.monthlyFlow.slice(0, 12).map((v, i) => {
-                  const amt = parsed.monthlyAmountsKrw?.[i] ?? 0;
+                  const amt = amounts[i] ?? 0;
                   const paying = v > 0;
                   const barH = paying
                     ? maxAmt > 0
@@ -177,3 +181,5 @@ export function DividendInsightCard({ insightResult, building }: Props) {
     </Card>
   );
 }
+
+export const DividendInsightCard = withExchangeRate(DividendInsightCardView);

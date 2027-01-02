@@ -2,9 +2,9 @@ import { createContext, useContext } from "react";
 
 export type DisplayCurrency = "KRW" | "USD";
 
-export const EXCHANGE_RATE = 1500; // 1 USD = 1500 KRW
-
 interface CurrencyContextValue {
+  rate: number | null;
+  rateLabel: string;
   currency: DisplayCurrency;
   toggleCurrency: () => void;
   setCurrency: (c: DisplayCurrency) => void;

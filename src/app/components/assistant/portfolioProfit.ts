@@ -32,10 +32,15 @@ export function profitSummary(
   divs: DividendHistoryRecord[],
   today: string,
   rates: Rates,
+  quote?: import("@/app/services/exchangeRate").Quote,
 ) {
   const domestic = trades[0]?.currency === "KRW";
   const money = domestic ? won : usd;
-  const { days, spot, rate } = exchangeTable(rates, today);
+  const { days, spot: dailySpot, rate } = exchangeTable(rates, today);
+  const spot = quote?.rate ?? dailySpot;
+  const asOf = quote
+    ? new Date(quote.observedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) + " KST"
+    : days[0];
   const missing: string[] = [];
   let unknown = 0;
   const rows = [...new Set(trades.map((t) => t.stockCd))].flatMap((code) => {
@@ -120,7 +125,7 @@ export function profitSummary(
         omitted,
         fxValid
           ? "거래일 환율과 " +
-            days[0] +
+            asOf +
             " 기준 환율(" +
             spot +
             "원)로 추정했어요."
@@ -148,8 +153,8 @@ export function profitSummary(
     domestic
       ? ""
       : valid
-        ? "Frankfurter USD/KRW " +
-          days[0] +
+        ? (quote ? "USD/KRW " : "Frankfurter USD/KRW ") +
+          asOf +
           " · " +
           spot.toLocaleString("ko-KR") +
           "원\n매매일과 배당 지급일에 환전한 것으로 보고, 보유분은 최신 종가와 환율로 계산했어요."

@@ -1,3 +1,4 @@
+import { withExchangeRate } from "@/app/contexts/withExchangeRate";
 import { useEffect, useState } from 'react';
 import { useCurrency } from '@/app/contexts/CurrencyContext';
 import type { DividendHistoryRecord, PortfolioItemResponse } from '@/app/types';
@@ -11,7 +12,7 @@ type Props = {
   range?: {start:string; end:string; days:number} | null;
 };
 
-export function DividendCard({ positions, load, monthly, range }: Props) {
+function DividendCardView({ positions, load, monthly, range }: Props) {
   const { convert, currency } = useCurrency();
   const [history, setHistory] = useState<History | null>();
   const [retry, setRetry] = useState(0);
@@ -101,3 +102,5 @@ export function DividendCard({ positions, load, monthly, range }: Props) {
     </>}
   </section>;
 }
+
+export const DividendCard = withExchangeRate(DividendCardView);

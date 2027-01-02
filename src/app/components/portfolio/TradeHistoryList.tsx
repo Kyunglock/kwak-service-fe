@@ -17,6 +17,7 @@ export function TradeHistoryList({ transactions, stocks = [], onEdit, onDelete, 
   const { convert, currency } = useCurrency();
 
   function fmtConverted(amount: number): string {
+    if (!Number.isFinite(amount)) return "—";
     if (currency === "KRW") {
       return `₩${Math.round(amount).toLocaleString("ko-KR")}`;
     }

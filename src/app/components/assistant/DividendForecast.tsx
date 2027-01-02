@@ -1,3 +1,4 @@
+import { withExchangeRate } from "@/app/contexts/withExchangeRate";
 import { useState } from "react";
 import { ChevronDown, CalendarDays } from "lucide-react";
 import type { PortfolioItemResponse, DividendHistoryRecord } from "@/app/types";
@@ -7,7 +8,7 @@ import "./dividendForecast.css";
 
 const colors = ["#3266e5", "#0b9b8b", "#9062da", "#e29830", "#cf5985", "#478eb9"];
 
-export function DividendForecast({ rows, history }: {
+function DividendForecastView({ rows, history }: {
   rows: PortfolioItemResponse[]; history: Record<string, DividendHistoryRecord[]>;
 }) {
   const { currency, convert } = useCurrency();
@@ -76,3 +77,5 @@ export function DividendForecast({ rows, history }: {
     <small>{today} 기준 최근 1년의 주당 배당금과 지급월이 올해도 같다고 가정해 현재 보유 수량으로 계산했어요. 지급일이 없으면 배당락일을 사용해요. 실제 수령액과 지급 시기는 달라질 수 있어요.</small>
   </div>;
 }
+
+export const DividendForecast = withExchangeRate(DividendForecastView);

@@ -1,3 +1,4 @@
+import { withExchangeRate } from "@/app/contexts/withExchangeRate";
 import { domesticCode, stockLabel, tickerLabel, valuationQuote } from "./stockLabel";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -55,7 +56,7 @@ export function BuyPreview({ holdings, buys, names }: { holdings: PortfolioItemR
   ) : null;
 }
 
-export function MiniPortfolio({ portfolioId, holdings, savedCodes, boughtCodes, prices }: Props) {
+function MiniPortfolioView({ portfolioId, holdings, savedCodes, boughtCodes, prices }: Props) {
   const [expanded, setExpanded] = useState(boughtCodes);
   const priority = (code: string) => boughtCodes.includes(code) ? 2 : savedCodes.includes(code) ? 1 : 0;
   const catalysts = useHoldingCatalysts(portfolioId, holdings.length > 0);
@@ -156,3 +157,5 @@ export function MiniPortfolio({ portfolioId, holdings, savedCodes, boughtCodes, 
     </div>
   );
 }
+
+export const MiniPortfolio = withExchangeRate(MiniPortfolioView);

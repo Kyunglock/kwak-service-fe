@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { dailyChanges, dailySnapshots } from './dailyAllocation';
+import { comparisonDate, dailyChanges, dailySnapshots } from './dailyAllocation';
 
 const today = '2026-12-30';
 const a = { stockCd: 'A', name: 'A', currency: 'USD', sector: 'IT', holdQty: 2,
@@ -38,4 +38,24 @@ it('현재가가 다음 거래일에 바뀌면 마지막 저장 종가를 기준
   const data = dailySnapshots([{ ...a, price: 200, value: 400 },b], [], new Map(), fx, '2026-12-31');
   if ('error' in data) throw Error(data.error);
   expect(dailyChanges(data, '종목')[0]).toMatchObject({ from: 75, to: 80, trade: 0, price: 5 });
+});
+
+it('한 달 전 같은 날짜가 없으면 그 달 말일을 사용한다', () => {
+  expect(comparisonDate('2024-03-31', '한 달')).toBe('2024-02-29');
+  expect(comparisonDate('2027-01-02', '한 달')).toBe('2026-12-02');
+});
+
+it('기간별 휴장일 이전 종가와 기준일 이후 거래만 반영한다', () => {
+  const history = new Map([a,b].map(r => [r.stockCd, ['2026-11-30','2026-12-22','2026-12-24'].map(date =>
+    ({ date, stockCd: r.stockCd, close: r.priorClose }))]));
+  const trades = [{ ...buy, transDt: '2026-12-22' }];
+  const compare = (period: '일주일' | '한 달') => {
+    const data = dailySnapshots([a,b], trades, history, fx, today, period);
+    if ('error' in data) throw Error(data.error);
+    return { dates: data.dates, row: dailyChanges(data, '종목').find(r => r.key === 'A')! };
+  };
+  expect(compare('일주일').dates).toContain('12/22');
+  expect(compare('일주일').row.trade).toBe(0);
+  expect(compare('한 달').dates).toContain('11/30');
+  expect(compare('한 달').row.trade).toBeCloseTo(16.6667);
 });

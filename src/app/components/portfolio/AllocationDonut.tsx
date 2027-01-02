@@ -1,10 +1,10 @@
-import { dailyChanges, type DailyResult } from './dailyAllocation';
+import { dailyChanges, type ComparisonPeriod, type DailyResult } from './dailyAllocation';
 import { useState } from 'react';
 import { breakdown, type Holding, type Mode } from './allocationBreakdown';
 import './allocationDonut.css';
 
-export function AllocationDonut({ snapshots, holdings, format, mode, briefing }: { snapshots: DailyResult; mode: Mode; briefing: boolean; holdings: Holding[]; format: (value: number) => string }) {
-  const [showChanges, setShowChanges] = useState(false);
+export function AllocationDonut({ snapshots, holdings, format, mode, briefing }: { snapshots: (range: ComparisonPeriod) => DailyResult; mode: Mode; briefing: boolean; holdings: Holding[]; format: (value: number) => string }) {
+  const [range, setRange] = useState<ComparisonPeriod | ''>('');
   const [selected, setSelected] = useState('');
   const parts = breakdown(holdings, mode);
   const active = briefing ? parts[0] : parts.find(p => p.key === selected) ?? parts[0];
@@ -13,12 +13,15 @@ export function AllocationDonut({ snapshots, holdings, format, mode, briefing }:
     <section className="desk-panel allocation-donut" aria-label={mode + '별 비중'}>
       <div className="flex items-center justify-between gap-2">
         <h3>{mode}별 비중</h3>
-        {!briefing && <button type="button" className="rounded-md bg-accent px-2 py-1 text-xs font-semibold"
-          aria-pressed={showChanges} onClick={() => setShowChanges(!showChanges)}>
-          {showChanges ? '현재 비중' : '하루 변화'}
-        </button>}
+        {!briefing && <select aria-label={mode + '별 비중 기간'} value={range}
+          className="rounded-md border border-border bg-card px-2 py-1 text-xs font-semibold"
+          onChange={event => setRange(event.target.value as ComparisonPeriod | '')}>
+          <option value="">현재 비중</option>
+          {(['하루', '일주일', '한 달'] as const).map(period =>
+            <option key={period} value={period}>{period} 변화</option>)}
+        </select>}
       </div>
-      {showChanges && !briefing ? <Changes data={snapshots} mode={mode} /> : !active ? <p className="py-10 text-center text-sm text-muted-foreground">평가금액이 있는 종목이 없습니다.</p> : (
+      {range && !briefing ? <Changes data={snapshots(range)} mode={mode} /> : !active ? <p className="py-10 text-center text-sm text-muted-foreground">평가금액이 있는 종목이 없습니다.</p> : (
         <div className="allocation-body">
           <div className="allocation-ring">
             <svg viewBox="0 0 100 100" role="img" aria-label={mode + '별 평가금액 비중'}>
@@ -84,7 +87,7 @@ function Changes({ data, mode }: { data: DailyResult; mode: Mode }) {
     <div className="weight-axis" aria-hidden="true">
       <span>← 감소</span><span>0</span><span>증가 →</span>
     </div>
-    <div key={metric} className="weight-bars" role="list" aria-label={mode + '별 ' + metrics[metric] + ' 막대그래프'}>
+    <div key={metric + data.dates} className="weight-bars" role="list" aria-label={mode + '별 ' + metrics[metric] + ' 막대그래프'}>
       {rows.map(row => {
         const value = row[metric];
         const width = Math.abs(value) < 0.005 ? 0 : 50 * Math.abs(value) / max;
@@ -102,7 +105,7 @@ function Changes({ data, mode }: { data: DailyResult; mode: Mode }) {
         </div>;
       })}
       {max < 0.005 && <small className="block py-2 text-center">{metrics[metric]}에 따른 비중 변동이 없습니다.</small>}
-      <small className="mt-2 block">막대는 {metric === 'delta' ? '전체 비중 변화' : metrics[metric] + '에 따른 변화'}(%p)를 나타냅니다. 환율은 고정하고 현금은 제외했습니다. 직전 종가에 매매 수량을 먼저 반영한 뒤 주가 변화를 계산합니다.</small>
+      <small className="mt-2 block">막대는 {metric === 'delta' ? '전체 비중 변화' : metrics[metric] + '에 따른 변화'}(%p)를 나타냅니다. 환율은 고정하고 현금은 제외했습니다. 기준일 종가에 매매 수량을 먼저 반영한 뒤 주가 변화를 계산합니다.</small>
     </div>
   </div>;
 }

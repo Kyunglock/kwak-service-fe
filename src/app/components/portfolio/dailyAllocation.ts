@@ -1,3 +1,4 @@
+import { shiftDate } from './briefingDates';
 import type { PortfolioItemResponse, TransactionResponse } from '@/app/types';
 import { breakdown, type Holding, type Mode } from './allocationBreakdown';
 import type { Point } from './portfolioPriceHistory';
@@ -7,8 +8,18 @@ type Trade = Pick<TransactionResponse, 'transDt' | 'transType' | 'stockCd' | 'cu
 type Snapshots = { before: Holding[]; traded: Holding[]; current: Holding[]; dates: string; unknownSector: boolean };
 export type DailyResult = Snapshots | { error: string };
 
+export type ComparisonPeriod = '하루' | '일주일' | '한 달';
+
+export function comparisonDate(today: string, period: ComparisonPeriod) {
+  if (period === '하루') return undefined;
+  if (period === '일주일') return shiftDate(today, -7);
+  const last = shiftDate(today.slice(0, 8) + '01', -1);
+  return last.slice(0, 8) + (today.slice(8) < last.slice(8) ? today.slice(8) : last.slice(8));
+}
+
 export function dailySnapshots(rows: Position[], trades: Trade[], history: Map<string, Point[]>,
-  convert: (value: number, currency: string) => number, today: string): DailyResult {
+  convert: (value: number, currency: string) => number, today: string, period: ComparisonPeriod = '하루'): DailyResult {
+  const target = comparisonDate(today, period);
   const positions = new Map(rows.map(r => [r.stockCd, r]));
   const currencies = new Map(trades.map(t => [t.stockCd, t.currency]));
   for (const r of rows) currencies.set(r.stockCd, r.currency);
@@ -31,6 +42,11 @@ export function dailySnapshots(rows: Position[], trades: Trade[], history: Map<s
   const base = new Map<string, string>();
   for (const [unit, dates] of sessions) {
     const ordered = [...dates].sort();
+    if (target) {
+      const date = ordered.reverse().find(day => day <= target);
+      if (date) base.set(unit, date);
+      continue;
+    }
     const latest = ordered[ordered.length - 1];
     // A live quote after the last stored session already represents the next move.
     const live = latest < today && rows.some(r => r.currency === unit && r.price &&
@@ -42,7 +58,7 @@ export function dailySnapshots(rows: Position[], trades: Trade[], history: Map<s
   for (const t of trades) {
     const date = t.transDt.slice(0, 10);
     const start = base.get(currencies.get(t.stockCd)!);
-    if (!start && t.transType === 'SELL' && date <= today && Date.parse(today) - Date.parse(date) <= 7 * 86400000)
+    if (!start && t.transType === 'SELL' && date <= today && date >= shiftDate(target ?? today, -7))
       return { error: t.stockCd + '의 매도 전 종가가 없어 비교할 수 없습니다.' };
     if (!start || date <= start || date > today) continue;
     net.set(t.stockCd, (net.get(t.stockCd) ?? 0) + (t.transType === 'BUY' ? t.qty : -t.qty));
@@ -57,7 +73,7 @@ export function dailySnapshots(rows: Position[], trades: Trade[], history: Map<s
     if (!qty && Math.abs(oldQty) < 1e-9) continue;
     const date = base.get(currency);
     const price = date && closes.get(code)?.get(date);
-    if (!price || (qty && !row?.price)) return { error: code + '의 비교 시세가 부족합니다. 최근 두 거래일의 종가가 필요합니다.' };
+    if (!price || (qty && !row?.price)) return { error: code + '의 ' + period + ' 변화에 필요한 시세가 부족합니다.' };
     if (oldQty < -1e-9) return { error: code + '의 매매 내역과 보유 수량이 일치하지 않습니다.' };
     const info = row ?? { stockCd: code, name: code, currency, sector: '분류 미확인' };
     if (!row) unknownSector = true;
@@ -65,7 +81,7 @@ export function dailySnapshots(rows: Position[], trades: Trade[], history: Map<s
     before.push({ ...info, value: convert(price * Math.max(0, oldQty), currency) });
     traded.push({ ...info, value: convert(price * qty, currency) });
   }
-  if (!before.some(r => r.value > 0)) return { error: '직전 거래일에 보유한 종목이 없어 비중을 비교할 수 없습니다.' };
+  if (!before.some(r => r.value > 0)) return { error: '비교 기준일에 보유한 종목이 없어 비중을 비교할 수 없습니다.' };
   return { before, traded, current: rows, dates: [...labels].join(' · '), unknownSector };
 }
 

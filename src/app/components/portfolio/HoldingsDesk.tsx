@@ -1,4 +1,5 @@
-import { dailySnapshots } from './dailyAllocation';
+import { priceSessions, principalTrend } from './priceTrend';
+import { dailySnapshots, type ComparisonPeriod } from './dailyAllocation';
 import { valuationQuote } from '../assistant/stockLabel';
 import { PortfolioActions } from './PortfolioActions';
 import { comparisonPoints, todayKst, type BriefRange } from './briefingDates';
@@ -11,7 +12,7 @@ import type { Point, PriceHistory } from './portfolioPriceHistory';
 import { useCurrency } from '@/app/contexts/CurrencyContext';
 import { PortfolioBriefing } from './PortfolioBriefing';
 import { PortfolioGrid } from './PortfolioGrid';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from 'recharts';
+import { AreaChart, Area, ReferenceLine, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from 'recharts';
 
 type Props = {
   onAddClick: () => void;
@@ -88,7 +89,8 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
       name: p.stockNmKo || p.stockNm || p.stockCd,
     };
   });
-  const snapshots = dailySnapshots(holdings, transactions, byCode, convert, todayKst());
+  const snapshots = (range: ComparisonPeriod) =>
+    dailySnapshots(holdings, transactions, byCode, convert, todayKst(), range);
   const total = holdings.reduce((a, p) => a + p.value, 0),
     cost = holdings.reduce((a, p) => a + p.cost, 0);
   const rows = holdings
@@ -97,42 +99,12 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
   const item = rows.find((r) => r.stockCd === selected) ?? rows[0];
   const start = cutoff(months),
     detailStart = cutoff(detailMonths);
-  const dates = [...new Set(points.map((p) => p.date))].sort();
   const trades = [...transactions].sort((a, b) => a.transDt.localeCompare(b.transDt));
-  const quantities = new Map<string, number>(),
-    currencies = new Map(trades.map((t) => [t.stockCd, t.currency]));
-  const prices = new Map<string, number>();
-  const daily = new Map<string, Point[]>();
-  for (const p of points) {
-    if (!daily.has(p.date)) daily.set(p.date, []);
-    daily.get(p.date)!.push(p);
-  }
-  let cursor = 0;
-  const trend: { date: string; value: number }[] = [];
-  for (const date of dates) {
-    for (const p of daily.get(date)!) prices.set(p.stockCd, p.close);
-    while (cursor < trades.length && trades[cursor].transDt.slice(0, 10) <= date) {
-      const t = trades[cursor++];
-      quantities.set(
-        t.stockCd,
-        (quantities.get(t.stockCd) || 0) + (t.transType === 'BUY' ? t.qty : -t.qty),
-      );
-    }
-    if (!cursor) continue;
-    let value = 0,
-      complete = true;
-    for (const [code, qty] of quantities) {
-      if (qty <= 0) continue;
-      const price = prices.get(code);
-      if (price == null) {
-        complete = false;
-        break;
-      }
-      value += convert(price * qty, currencies.get(code)!);
-    }
-    if (complete) trend.push({ date, value });
-  }
-  function chart(series: typeof trend) {
+  const trend = priceSessions(points, trades, convert);
+  const selectedSessions = briefRange ? comparisonPoints(trend, briefRange) : trend.filter(p => p.date >= start);
+  const adjusted = principalTrend(selectedSessions, cost);
+  const lastReturn = adjusted[adjusted.length - 1]?.returnPct ?? 0;
+  function chart(series: { date: string; value: number }[], principal?: number) {
     return series.length < 2 ? (
       <p className="text-sm text-muted-foreground py-16 text-center">{status}</p>
     ) : (
@@ -146,14 +118,21 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
             fontSize={11}
           />
           <YAxis
-            domain={['auto', 'auto']}
+            domain={principal ? ([low, high]: [number, number]) => {
+              const pad = Math.max((high - low) * 0.12, principal * 0.001);
+              return [low - pad, high + pad];
+            } : ['auto', 'auto']}
             width={65}
             tickFormatter={(v) => Number(v).toLocaleString('en', { notation: 'compact' })}
             fontSize={11}
           />
-          <Tooltip formatter={(v) => fmt(Number(v))} />
+          <Tooltip formatter={(v) => {
+            const amount = Number(v);
+            return principal ? fmt(amount) + ' (' + ((amount / principal - 1) * 100).toFixed(2) + '%)' : fmt(amount);
+          }} />
           <Area
-            name="평가"
+            name={principal ? '원금 기준 환산액' : '평가'}
+            baseValue={principal}
             type="linear"
             dataKey="value"
             stroke="#205be1"
@@ -161,6 +140,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
             fill="#dae7ff"
             isAnimationActive={false}
           />
+          {principal != null && <ReferenceLine y={principal} stroke="var(--muted-foreground)" strokeDasharray="5 4" />}
         </AreaChart>
       </ResponsiveContainer>
     );
@@ -207,11 +187,19 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
       <section className="desk-panel trend-card">
         <div className="flex justify-between items-center">
           <h3>
-            자산 추이 <small>종가 기준</small>
+            자산 추이 <small>주가 등락률 기준</small>
           </h3>
           {briefRange ? <small>{briefRange.days === 1 ? '직전 거래일 대비' : briefRange.end === todayKst() ? '최근 ' + briefRange.days + '일' : briefRange.start.slice(5) + ' ~ ' + briefRange.end.slice(5)}</small> : period('자산 추이', months, setMonths)}
         </div>
-        <div className="min-h-0 flex-1">{chart(briefRange ? comparisonPoints(trend, briefRange) : trend.filter(point => point.date >= start))}</div>
+        <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm tabular-nums">
+          <small>┄ 투자원금 {fmt(cost)}</small>
+          {adjusted.length > 1 && cost > 0 && <strong style={{ color: lastReturn > 0 ? 'var(--up)' : lastReturn < 0 ? 'var(--down)' : undefined }}>
+            기간 수익률 {lastReturn > 0 ? '+' : ''}{lastReturn.toFixed(2)}%
+          </strong>}
+        </div>
+        <div className="min-h-0 flex-1">{cost > 0 ? chart(adjusted, cost) :
+          <small>투자원금이 없어 환산액을 계산할 수 없습니다.</small>}</div>
+        <small>현재 보유 종목의 매입금액에 일별 등락률을 누적합니다. 매매는 다음 거래일부터 비중에 반영하며 환율은 고정합니다.</small>
       </section>
       <AllocationDonut snapshots={snapshots} mode="섹터" briefing={!!briefRange} holdings={holdings} format={fmt} />
       <section className="desk-panel">

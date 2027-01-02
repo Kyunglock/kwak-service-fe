@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-async function mockDashboard(page: import('@playwright/test').Page, account: { layout?: unknown } = {}) {
+async function mockDashboard(page: import('@playwright/test').Page, account: { layout?: unknown; historyDays?: number } = {}) {
   const payload = btoa(JSON.stringify({ sub: 'demo', exp: 4102444800 }));
   await page
     .context()
@@ -54,9 +54,9 @@ async function mockDashboard(page: import('@playwright/test').Page, account: { l
       data = { portfolios, positions, transactions, activePortfolioId: 1 };
     if (path.endsWith('/history/batch'))
       data = positions.flatMap((p) =>
-        Array.from({ length: 20 }, (_, i) => ({
+        Array.from({ length: account.historyDays ?? 20 }, (_, i) => ({
           stockCd: p.stockCd,
-          date: new Date(Date.now() - (20 - i) * 86400000).toISOString().slice(0, 10),
+          date: new Date(Date.now() - ((account.historyDays ?? 20) - i) * 86400000).toISOString().slice(0, 10),
           close: 100 + i + Math.sin(i) * 4,
         })),
       );
@@ -962,6 +962,16 @@ test('종가 응답이 늦어도 자산 추이 차트를 유지하고 계좌와 
   const chart = page.locator('[data-card="trend"] .recharts-surface');
   const line = chart.locator('.recharts-area-curve');
   await expect(line).toBeVisible();
+  await expect(page.locator('.trend-card')).toContainText('투자원금 $80.00');
+  await expect(page.locator('.trend-card')).toContainText('기간 수익률 +2.00%');
+  // Horizontal SVG lines have zero bounding-box height.
+  const baseline = chart.locator('.recharts-reference-line-line');
+  await expect(baseline).toHaveAttribute('y', '80');
+  await expect.poll(() => baseline.evaluate(el => {
+    const line = el as SVGLineElement;
+    return line.getTotalLength() > 0 && getComputedStyle(line).stroke !== 'none'
+      && line.y1.baseVal.value === line.y2.baseVal.value;
+  })).toBe(true);
   const initial = await line.getAttribute('d');
   const svg = await chart.elementHandle();
   const requested = page.waitForRequest(r => r.url().includes('history/batch?codes=MSFT'));
@@ -979,7 +989,7 @@ test('종가 응답이 늦어도 자산 추이 차트를 유지하고 계좌와 
 
 for (const width of [320, 390, 1440]) {
   test('자산 구성 도넛의 섹터·종목·통화 독립 표시 ' + width, async ({ page }) => {
-    const errors = await mockDashboard(page);
+    const errors = await mockDashboard(page, { historyDays: width === 320 ? 20 : 45 });
     await page.setViewportSize({ width, height: 850 });
     await page.goto('/?tab=portfolio');
     const sector = page.getByRole('region', {name: '섹터별 비중'});
@@ -995,7 +1005,8 @@ for (const width of [320, 390, 1440]) {
     await expect(currency.locator('.allocation-center')).toContainText('100.0%');
     await expect(currency.locator('.allocation-legend')).toContainText('$7,210.00');
     for (const card of [sector, stock, currency]) {
-      await card.getByRole('button', { name: '하루 변화' }).click();
+      const period = card.getByRole('combobox', { name: /비중 기간/ });
+      await period.selectOption('하루');
       await expect(card.getByRole('list', { name: /전체 변화 막대그래프/ })).toBeVisible();
       await card.getByRole('button', { name: '매매', exact: true }).click();
       await expect(card.locator('.weight-caption').first()).toContainText('0.00%p');
@@ -1008,7 +1019,12 @@ for (const width of [320, 390, 1440]) {
       }
       await expect(card).toContainText('종가 → 현재');
       expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-      await card.getByRole('button', { name: '현재 비중' }).click();
+      await period.selectOption('일주일');
+      await expect(card.getByRole('list', { name: /주가 막대그래프/ })).toBeVisible();
+      await period.selectOption('한 달');
+      if (width === 320) await expect(card).toContainText('한 달 변화에 필요한 시세가 부족합니다');
+      else await expect(card.getByRole('list', { name: /주가 막대그래프/ })).toBeVisible();
+      await period.selectOption('');
     }
     for (const card of [sector, stock, currency]) expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(errors).toEqual([]);

@@ -1,6 +1,6 @@
 import { isUsSession } from './usSessions';
 import { describe, expect, it } from 'vitest';
-import { comparisonPoints, dateRange, previousSession, previousUsDay, shiftDate } from './briefingDates';
+import { comparisonPoints, dateRange, previousSession, previousUsDay, shiftDate, stockPoints } from './briefingDates';
 
 describe('브리핑 날짜', () => {
   const points = ['2026-12-28','2026-12-24','2026-12-23'].map(date => ({ date }));
@@ -22,6 +22,24 @@ describe('브리핑 날짜', () => {
   });
   it('하루는 직전 거래일 종가부터 비교한다', () => {
     expect(comparisonPoints(points,dateRange('2026-12-28','2026-12-28'))).toEqual([points[1],points[0]]);
+  });
+  describe('국내 종목 기준일', () => {
+    const preset = { ...dateRange('2026-12-31', '2026-12-31'), before: '2027-01-02' };
+    const history = [{ date: '2026-12-29', close: 100 }, { date: '2026-12-30', close: 110 }];
+    it('미국만 개장한 날에는 국내 직전 거래일을 비교한다', () => {
+      expect(stockPoints({ stockCd: '005930.KS' }, history, preset)).toEqual(history);
+      expect(stockPoints({ stockCd: 'AAPL' }, history, preset)).toEqual([]);
+    });
+    it('이력이 없으면 잔고의 최근 두 종가를 사용한다', () => {
+      expect(stockPoints({ stockCd: '005930', priceDt: '2026-12-30', closePrice: 110,
+        priorDate: '2026-12-29', priorClose: 100 }, [], preset)).toEqual(history);
+    });
+    it('오늘 종가는 제외한다', () => {
+      expect(stockPoints({ stockCd: '005930.KS', priceDt: '2027-01-02', closePrice: 130 }, history, preset)).toEqual(history);
+    });
+    it('직접 고른 날짜는 바꾸지 않는다', () => {
+      expect(stockPoints({ stockCd: '005930.KS' }, history, dateRange('2026-12-31', '2026-12-31'))).toEqual([]);
+    });
   });
   it('휴장일에 다른 날의 변동을 표시하지 않는다', () => {
     expect(comparisonPoints(points,dateRange('2026-12-27','2026-12-27'))).toEqual([]);

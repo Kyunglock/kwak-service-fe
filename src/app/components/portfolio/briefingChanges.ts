@@ -11,25 +11,27 @@ export function largestWeightChange(
   ids: string[], rows: Holding[], trades: TransactionResponse[], prices: Map<string, Point[]>,
   start: string, end: string, convert: (amount: number, currency: string) => number,
   minimum = thresholds.weight,
+  // Stocks compared on their own market's sessions: [before, after].
+  sessions?: Map<string, { date: string; close: number }[]>,
 ) {
   const holdings = new Map(rows.map(row => [row.stockCd, row]));
-  function snapshot(date: string) {
+  function snapshot(date: string, side: 0 | 1) {
     const quantities = new Map<string, number>();
     for (const t of trades) {
-      if (t.transDt.slice(0, 10) > date) continue;
+      if (t.transDt.slice(0, 10) > (sessions?.get(t.stockCd)?.[side].date ?? date)) continue;
       quantities.set(t.stockCd, (quantities.get(t.stockCd) ?? 0) + (t.transType === 'BUY' ? t.qty : -t.qty));
     }
     const result: Holding[] = [];
     for (const [code, qty] of quantities) {
       if (qty <= 0) continue;
       const row = holdings.get(code);
-      const close = prices.get(code)?.find(p => p.date === date)?.close;
+      const close = sessions?.get(code)?.[side].close ?? prices.get(code)?.find(p => p.date === date)?.close;
       if (!row || !close || close < 0) return [];
       result.push({ ...row, value: convert(close * qty, row.currency) });
     }
     return result;
   }
-  const before = snapshot(start), after = snapshot(end);
+  const before = snapshot(start, 0), after = snapshot(end, 1);
   if (!before.length || !after.length) return;
   let best: { id: string; label: string; from: number; to: number; delta: number } | undefined;
   for (const id of ids) {

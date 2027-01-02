@@ -12,7 +12,7 @@ import type { Point } from './portfolioPriceHistory';
 import { SaveBriefing, type Article } from './BriefingHistory';
 import './briefingTour.css';
 import { BriefingPeriod } from './BriefingPeriod';
-import { comparisonPoints, dateRange, previousSession, previousUsDay, shiftDate, todayKst, type BriefRange } from './briefingDates';
+import { closingQuotes, comparisonPoints, dateRange, previousSession, previousUsDay, shiftDate, stockPoints, todayKst, usesDomesticSession, type BriefRange } from './briefingDates';
 import { useCardSpotlight } from './useCardSpotlight';
 
 type Dividends = Record<string, DividendHistoryRecord[]>;
@@ -60,11 +60,12 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   const instruments = rows.length ? rows : trades;
   const usCodes = new Set(instruments.filter(row => row.currency === 'USD').map(row => row.stockCd));
   const usMarket = usCodes.size > 0;
-  const histories = usMarket ? [...usCodes].map(code => byCode.get(code) ?? []) : byCode.values();
+  const histories = usMarket ? [...usCodes].map(code => byCode.get(code) ?? [])
+    : [...byCode.values(), ...rows.map(row => closingQuotes(row, byCode.get(row.stockCd) ?? []))];
   const session = previousSession(today, histories, usMarket);
   const presetDate = session ?? (usMarket ? previousUsDay(today) : shiftDate(today, -1));
   const [customRange, changeRange] = useState<BriefRange | null>(null);
-  const preset = useMemo(() => dateRange(presetDate, presetDate), [presetDate]);
+  const preset = useMemo(() => ({ ...dateRange(presetDate, presetDate), before: today }), [presetDate, today]);
   const range = customRange ?? preset;
   const resolvingSession = !customRange && !pricesReady && !priceFailed;
   const { start, end, days } = range;
@@ -127,12 +128,30 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
 
   const inPeriod = (date: string) => date >= start && date <= end;
   const series = comparisonPoints(trend, range);
-  const first = series[0], last = series[series.length - 1];
+  // Each market keeps its own endpoints in the default range.
+  const domestic = new Map<string, { date: string; close: number }[]>();
+  for (const stock of [...trades, ...rows]) {
+    if (!usesDomesticSession(stock.stockCd, range)) continue;
+    const prices = stockPoints(stock, byCode.get(stock.stockCd) ?? [], range);
+    if (prices.length === 2) domestic.set(stock.stockCd, prices);
+  }
+  // A stock without a close on the latest domestic session is not comparable with the others.
+  const domesticPair = rows.flatMap(row => domestic.has(row.stockCd) ? [domestic.get(row.stockCd)!] : [])
+    .reduce<{ date: string }[] | undefined>((best, pair) => !best || pair[1].date > best[1].date ? pair : best, undefined);
+  for (const [code, pair] of domestic) if (domesticPair && pair[1].date !== domesticPair[1].date) domestic.delete(code);
+  const others = rows.filter(row => !usesDomesticSession(row.stockCd, range));
+  const otherDates = new Set(others.flatMap(row => (byCode.get(row.stockCd) ?? []).map(point => point.date)));
+  const sessions = others.length || !domesticPair
+    ? comparisonPoints(Array.from(otherDates, date => ({ date })), range) : domesticPair;
+  const bounds: { date: string }[] = range.before ? sessions : series;
+  const first = bounds[0], last = bounds[bounds.length - 1];
+  const domesticNote = domesticPair && last && domesticPair[1].date !== last.date
+    ? '국내 ' + domesticPair.map(p => p.date.slice(5).replace('-', '/')).join(' → ') + ' 종가 기준' : '';
   const pct = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2) + '%';
   const moves = rows.flatMap(row => {
-    const prices = comparisonPoints(byCode.get(row.stockCd) ?? [], range);
+    const prices = stockPoints(row, byCode.get(row.stockCd) ?? [], range);
     if (prices.length < 2 || prices[0].close <= 0 || prices[prices.length - 1].close <= 0) return [];
-    return [{ ...row, change: (prices[prices.length - 1].close - prices[0].close) / prices[0].close * 100,
+    return [{ ...row, from: prices[0].date, to: prices[prices.length - 1].date, change: (prices[prices.length - 1].close - prices[0].close) / prices[0].close * 100,
       impact: convert((prices[prices.length - 1].close - prices[0].close) * row.holdQty, row.currency) }];
   }).sort((a,b) => Math.abs(b.change) - Math.abs(a.change));
   const payouts = new Map<string, number>();
@@ -149,8 +168,8 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
     }
   }
   const available = visible.map(c => c.id);
-  const weight = pricesReady && series.length >= 2
-    ? largestWeightChange(available, rows, trades, byCode, first.date, last.date, convert) : undefined;
+  const weight = pricesReady && bounds.length >= 2
+    ? largestWeightChange(available, rows, trades, byCode, first.date, last.date, convert, undefined, domestic) : undefined;
   const important = new Set<string>(['summary', retainedId]);
   if (monthly.size) important.add(available.includes('dividends') ? 'dividends' : 'monthlyDividends');
   if (weight) important.add(weight.id);
@@ -198,9 +217,6 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
       case 'summary': {
         if (!rows.length) return { title: '현재 평가금액', value: fmt(0), detail: '보유 종목이 없습니다.' };
         // Use the same endpoints as the trend and stock cards, with quantities and FX held constant.
-        const dates = new Set(rows.flatMap(row =>
-          (byCode.get(row.stockCd) ?? []).map(point => point.date)));
-        const sessions = comparisonPoints(Array.from(dates, date => ({ date })), range);
         const title = days === 1 ? start.slice(5).replace('-', '/') + ' 변동' : '기간 변동';
         const missingPrice = rows.some(row => row.price == null);
         const unavailable = (reason: string) => ({
@@ -217,18 +233,19 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
         const excluded: string[] = [];
         let base = 0, current = 0;
         for (const row of rows) {
-          const points = byCode.get(row.stockCd) ?? [];
-          const before = points.find(p => p.date === previous)?.close;
-          const after = points.find(p => p.date === latest)?.close;
+          const local = usesDomesticSession(row.stockCd, range);
+          const points = (local ? domestic.get(row.stockCd) : byCode.get(row.stockCd)) ?? [];
+          const before = (local ? points[0] : points.find(p => p.date === previous))?.close;
+          const after = (local ? points[1] : points.find(p => p.date === latest))?.close;
           if (!before || !after || before < 0 || after < 0) {
-            const missing = [!before || before < 0 ? previous : '', !after || after < 0 ? latest : ''].filter(Boolean);
+            const missing = local ? ['국내 직전 거래일'] : [!before || before < 0 ? previous : '', !after || after < 0 ? latest : ''].filter(Boolean);
             excluded.push(row.stockCd + ' (' + missing.join(', ') + ')');
             continue;
           }
           base += convert(before * row.holdQty, row.currency);
           current += convert(after * row.holdQty, row.currency);
         }
-        const detail = excluded.length ? '종가 누락으로 제외 · ' + excluded.join(', ') : '';
+        const detail = [domesticNote, excluded.length && '종가 누락으로 제외 · ' + excluded.join(', ')].filter(Boolean).join(' · ');
         if (!(base > 0)) return unavailable(detail || '기준일 평가금액을 계산할 수 없습니다.');
         const delta = current - base;
         const periodTitle = days === 1 ? title : title + ' · ' + previous.slice(5).replace('-', '/') + ' → ' + latest.slice(5).replace('-', '/');
@@ -248,14 +265,14 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
       case 'stockAllocation':
       case 'currencyAllocation':
       case 'allocation': {
-        const change = weight?.id === id ? weight : pricesReady && series.length >= 2
-          ? largestWeightChange([id], rows, trades, byCode, first.date, last.date, convert, 0) : undefined;
+        const change = weight?.id === id ? weight : pricesReady && bounds.length >= 2
+          ? largestWeightChange([id], rows, trades, byCode, first.date, last.date, convert, 0, domestic) : undefined;
         if (!change) return { title: '비중 변화', value: '비교 보류', detail: comparisonStatus };
-        if (Math.abs(change.delta) < 0.005) return { title: '비중 변화', value: '변동 없음', detail: period };
+        if (Math.abs(change.delta) < 0.005) return { title: '비중 변화', value: '변동 없음', detail: [period, domesticNote].filter(Boolean).join(' · ') };
         return {
           title: change.label + ' 비중 ' + (change.delta > 0 ? '증가' : '감소'),
           value: (change.delta > 0 ? '+' : '') + change.delta.toFixed(2) + '%p',
-          detail: change.from.toFixed(2) + '% → ' + change.to.toFixed(2) + '%',
+          detail: change.from.toFixed(2) + '% → ' + change.to.toFixed(2) + '%' + (domesticNote && ' · ' + domesticNote),
         };
       }
       case 'stocks': {
@@ -355,7 +372,7 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
       <div className="brief-content min-h-0 overflow-y-auto overscroll-contain" key={keyOf(current)}>
         <div aria-live="polite" className="brief-insight" data-move={focus.balance && focus.direction ? (focus.direction > 0 ? 'up' : 'down') : undefined}>
           {stock ? <StockHeading item={stock}
-            fmt={fmt} pct={pct} move={periodMoves.get(stock.stockCd)} />
+            fmt={fmt} pct={pct} end={range.before && end} move={periodMoves.get(stock.stockCd)} />
             : <>
               <p className="text-sm font-medium text-muted-foreground">{focus.title}</p>
               {focus.balance && <BalanceMotion key={start + end} {...focus.balance} fmt={fmt} />}
@@ -395,10 +412,11 @@ function Report({ grid, detailCode, setRange, pricesReady, priceFailed, portfoli
   </dialog>;
 }
 
-function StockHeading({ item, fmt, pct, move }: {
+function StockHeading({ item, fmt, pct, end, move }: {
   item: Props['rows'][number];
   fmt: Props['fmt']; pct: (value: number) => string;
-  move?: { change: number; impact: number };
+  end?: string;
+  move?: { change: number; impact: number; from: string; to: string };
 }) {
   const color = move?.change ? (move.change > 0 ? 'var(--up)' : 'var(--down)') : undefined;
   return <>
@@ -413,5 +431,8 @@ function StockHeading({ item, fmt, pct, move }: {
         <dd style={{ color }}>{move ? pct(move.change) : '—'}</dd>
       </div>
     </dl>
+    {move && end && move.to !== end && <p className="mt-1 text-xs text-muted-foreground">
+      {move.from.slice(5).replace('-', '/')} → {move.to.slice(5).replace('-', '/')} 종가 기준
+    </p>}
   </>;
 }

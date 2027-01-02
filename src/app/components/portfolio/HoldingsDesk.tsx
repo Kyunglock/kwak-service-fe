@@ -3,7 +3,7 @@ import { openSessions, openTrades, priceSessions, principalTrend, trendPeriods, 
 import { dailySnapshots, type ComparisonPeriod } from './dailyAllocation';
 import { valuationQuote } from '../assistant/stockLabel';
 import { PortfolioActions } from './PortfolioActions';
-import { comparisonPoints, todayKst, type BriefRange } from './briefingDates';
+import { comparisonPoints, stockPoints, todayKst, type BriefRange } from './briefingDates';
 import { AllocationDonut } from './AllocationDonut';
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { dividendLoader } from '@/app/services/dividendService';
@@ -278,7 +278,7 @@ function HoldingsDeskView({ onAddClick, portfolioId, history, positions, transac
                   <td>{p.price == null ? '—' : fmt(convert(p.price, p.currency))}{p.label.endsWith(" 종가") && p.priceDt && <small className="block">{p.label}</small>}</td>
                   <td>
                     <Spark
-                      values={(briefRange ? comparisonPoints(byCode.get(p.stockCd) ?? [], briefRange)
+                      values={(briefRange ? stockPoints(p, byCode.get(p.stockCd) ?? [], briefRange)
                         : (byCode.get(p.stockCd) ?? []).filter(x => x.date >= monthly))
                         .map((x) => x.close)}
                     />
@@ -326,7 +326,7 @@ function HoldingsDeskView({ onAddClick, portfolioId, history, positions, transac
         </select>
         <small>{item.holdQty}주 · 비중 {item.weight.toFixed(1)}%</small>
         <div className="h-[205px]">{chart(
-          (briefRange ? comparisonPoints(detailPoints, briefRange) : detailPoints.filter(p => p.date >= detailStart))
+          (briefRange ? stockPoints(item, detailPoints, briefRange) : detailPoints.filter(p => p.date >= detailStart))
             .map(p => ({ date: p.date, value: convert(p.close, item.currency) })),
         )}</div>
         <p className="text-sm">평가금액 <b>{fmt(item.value)}</b> · 평가 손익 {fmt(item.value - item.cost)}</p>

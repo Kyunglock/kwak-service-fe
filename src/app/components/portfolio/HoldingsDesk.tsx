@@ -1,3 +1,4 @@
+import { valuationQuote } from '../assistant/stockLabel';
 import { PortfolioActions } from './PortfolioActions';
 import { comparisonPoints, todayKst, type BriefRange } from './briefingDates';
 import { AllocationDonut } from './AllocationDonut';
@@ -73,12 +74,13 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
     byCode.get(p.stockCd)!.push(p);
   }
   const holdings = positions.map((p) => {
-    const price = stockPrices?.[p.stockCd]?.currentPrice ?? p.closePrice;
+    const { price, label } = valuationQuote(p, stockPrices?.[p.stockCd]?.currentPrice);
     const value = convert(price == null ? p.buyAmount : price * p.holdQty, p.currency);
     const cost = convert(p.buyAmount, p.currency);
     return {
       ...p,
       price,
+      label,
       value,
       cost,
       pct: cost ? (value / cost - 1) * 100 : 0,
@@ -249,7 +251,7 @@ export function HoldingsDesk({ onAddClick, portfolioId, history, positions, tran
                   </td>
                   <td>{p.holdQty}</td>
                   <td>{fmt(convert(p.buyPrice, p.currency))}</td>
-                  <td>{p.price == null ? '—' : fmt(convert(p.price, p.currency))}</td>
+                  <td>{p.price == null ? '—' : fmt(convert(p.price, p.currency))}{p.label.endsWith(" 종가") && p.priceDt && <small className="block">{p.label}</small>}</td>
                   <td>
                     <Spark
                       values={(briefRange ? comparisonPoints(byCode.get(p.stockCd) ?? [], briefRange)

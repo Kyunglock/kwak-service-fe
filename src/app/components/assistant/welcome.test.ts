@@ -20,13 +20,19 @@ test("수량과 단가의 단위, 소수점, 천 단위 표기를 구분한다",
   expect(purchaseValue("7만원", { name: "삼성전자" })).toBeUndefined();
 });
 
-test("최근 매수한 보유 종목을 제안하고 매도 이력이 있을 때만 계속 보유 가정을 제안한다", () => {
+test("최근 매수한 보유 종목을 제안하고 매도 이력이 있으면 총손익을 제안한다", () => {
   const positions = [{ stockCd: "AAPL" }, { stockCd: "NVDA", stockNmKo: "엔비디아" }] as PortfolioItemResponse[];
   const trades = [{ transType: "BUY", stockCd: "NVDA", transDt: "2026-05-01" },
     { transType: "BUY", stockCd: "AAPL", transDt: "2025-01-01" }] as TransactionResponse[];
-  expect(holdingExamples(positions, trades)[0].purchase?.name).toBe("NVDA");
-  expect(holdingExamples(positions, trades)[3].question).toContain("S&P500");
-  expect(holdingExamples(positions, [...trades, { ...trades[0], transType: "SELL" }])[3].question).toContain("계속 보유");
+  const examples = holdingExamples(positions, trades, {
+    AAPL: { stockCd: "AAPL", previousClose: 100, currentPrice: 102, changePercent: 2, updatedAt: "2026-05-01" },
+    NVDA: { stockCd: "NVDA", previousClose: 100, currentPrice: 96, changePercent: -4, updatedAt: "2026-05-01" },
+  });
+  expect(examples[0].question).toContain("오늘 내 종목");
+  expect(examples[1].question).toBe("엔비디아 최근 뉴스 알려줘");
+  expect(holdingExamples(positions, trades)[3].purchase?.name).toBe("NVDA");
+  expect(holdingExamples(positions, trades)[2].question).toContain("S&P500");
+  expect(holdingExamples(positions, [...trades, { ...trades[0], transType: "SELL" }])[2].question).toContain("총손익");
 });
 
 test("가상 투자는 양쪽 기준일 근처에 실제 종가가 있어야 비교한다", () => {

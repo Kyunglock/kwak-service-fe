@@ -20,3 +20,11 @@ export function displayStockText(text: string, stocks: Security[]) {
     return stock ? stockLabel(stock) : code;
   });
 }
+
+export function valuationQuote(stock: Security & { closePrice?: number; priceDt?: string }, current?: number) {
+  if (domesticCode(stock.stockCd) && stock.closePrice && stock.closePrice > 0) {
+    return { price: stock.closePrice, label: stock.priceDt ? stock.priceDt.slice(5, 10).replace("-", "/") + " 종가" : "최근 종가" };
+  }
+  if (current && current > 0) return { price: current, label: "현재가" };
+  return { price: stock.closePrice && stock.closePrice > 0 ? stock.closePrice : undefined, label: "최근 종가" };
+}

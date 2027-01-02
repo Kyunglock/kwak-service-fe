@@ -37,12 +37,12 @@ export function holdingExamples(positions: PortfolioItemResponse[], trades: Tran
   const name = (p: PortfolioItemResponse) => p.stockNmKo?.trim() || tickerLabel(p);
   const currency = buy.currency?.trim().toUpperCase();
   return [
+    { question: starters[4] },
+    { question: name(focus) + " 최근 뉴스 알려줘" },
+    { question: trades.some(t => t.transType === "SELL") ? starters[2] : recent ? starters[1] : "연간 예상 배당금은 얼마야?" },
     { question: name(buy) + " 1주 더 샀어", purchase: {
       name: buy.stockCd, qty: "1", currency: currency === "KRW" ? "원" : currency === "USD" ? "달러" : undefined,
     } },
-    { question: name(focus) + " 최근 뉴스 알려줘" },
-    { question: "보유 종목의 오늘 뉴스 요약해줘" },
-    { question: trades.some(t => t.transType === "SELL") ? starters[0] : recent ? starters[1] : "연간 예상 배당금은 얼마야?" },
   ];
 }
 

@@ -1,4 +1,4 @@
-import { domesticCode, stockLabel, tickerLabel } from "./stockLabel";
+import { domesticCode, stockLabel, tickerLabel, valuationQuote } from "./stockLabel";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { HoldingCatalysts } from "./PurchaseCatalysts";
@@ -67,11 +67,10 @@ export function MiniPortfolio({ portfolioId, holdings, savedCodes, boughtCodes, 
   }
   const { convert, currency } = useCurrency();
   const rows = holdings.map(p => {
-    const live = prices?.[p.stockCd]?.currentPrice;
-    const price = live ?? p.closePrice;
+    const { price, label } = valuationQuote(p, prices?.[p.stockCd]?.currentPrice);
     const value = price == null ? p.buyAmount : price * p.holdQty;
     const key = p.currency + p.stockCd;
-    return { ...p, key, price, live, gain: value - p.buyAmount,
+    return { ...p, key, price, label, gain: value - p.buyAmount,
       value: convert(value, p.currency), cost: convert(p.buyAmount, p.currency) };
   }).sort((a, b) => b.value - a.value);
   const total = rows.reduce((sum, p) => sum + p.value, 0);
@@ -134,7 +133,7 @@ export function MiniPortfolio({ portfolioId, holdings, savedCodes, boughtCodes, 
                 </span>
                 <span className="mini-data">
                   <span><small>평단가 </small>{money(p.buyPrice, p.currency)}</span>
-                  <span><small>{p.live == null ? "최근 종가" : "현재가"} </small>{p.price == null ? "—" : money(p.price, p.currency)}</span>
+                  <span><small>{p.label} </small>{p.price == null ? "—" : money(p.price, p.currency)}</span>
                   <span style={{ color: tone(p.gain) }}><small>평가손익 </small>{p.price == null ? "—" : money(p.gain, p.currency)}</span>
                   <b style={{ color: tone(p.gain) }}><small>수익률 </small>{p.price == null ? "—" : percent(p.gain, p.buyAmount)}</b>
                 </span>

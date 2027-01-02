@@ -323,7 +323,8 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     const holdingsNews = rule ? rule === "HOLDINGS_NEWS" : isQuestion && isHoldingsNewsQuestion(text);
     const briefing = rule === "MARKET_BRIEFING" || isMarketBriefingQuestion(text);
     const portfolioQuery = /포트폴리오|보유|내\s*계좌|(?:가진|들고\s*있는)\s*(주식|종목)/.test(text);
-    const carriedFollowUp = isQuestion && !rule && !holdingsNews && !briefing && !portfolioQuery ? followUp : null;
+    const namedNews = /^.+?\s+(?:최근|최신)\s*(?:뉴스|소식|이슈)/.test(text);
+    const carriedFollowUp = isQuestion && !namedNews && !rule && !holdingsNews && !briefing && !portfolioQuery ? followUp : null;
 
     if ((!isQuestion || detail?.holdings || plan || holdingsNews || reviewRequest) && !portfolioId) {
       push({
@@ -380,7 +381,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         const classify = !holdingsNews && !briefing && !carriedFollowUp &&
           (!!rule || route === "ambiguous" || portfolioQuery || (!mentionsAlphabet(text) && /요새|요즘|근래/.test(text)));
         const question = rule === "MARKET_BRIEFING" ? (/어제/.test(text) ? "어제 미장 요약" : "오늘 미장 요약")
-          : !classify && scope && !holdingsNews && !carriedFollowUp && !text.includes(scope) && !briefing && !mentionsAlphabet(text)
+          : !classify && scope && !namedNews && !holdingsNews && !carriedFollowUp && !text.includes(scope) && !briefing && !mentionsAlphabet(text)
             ? scope + " " + text : text;
         const res = await askMarketQuestion(question, carriedFollowUp, holdingsNews ? portfolioId : undefined,
           classify ? { portfolioId: portfolioId || undefined, stockCd: portfolioQuery ? undefined : scope || undefined } : undefined);

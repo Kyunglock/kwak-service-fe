@@ -48,6 +48,7 @@ type Message =
       vote?: Turn["vote"];
       analysis?: string;
       sources?: MarketQuestionSource[];
+      isNews?: boolean;
     }
   | {
       id: string;
@@ -209,7 +210,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setContext(turn.context);
     record({ ...turn, replyId, failed });
     push({ id: nextId(), role: "assistant", kind: "text", text: turn.answer,
-      analysis: turn.analysis, sources: turn.sources, replyId, guide: guideFor({ scope, ...turn }),
+      analysis: turn.analysis, sources: turn.sources, isNews: !!turn.news || !!turn.intent?.endsWith("_NEWS"), replyId, guide: guideFor({ scope, ...turn }),
       clarify: turn.followUp?.awaiting === "STOCK" || (turn.intent === "UNKNOWN" && /어떤 종목/.test(turn.answer)),
       tone: turn.intent === "FAILED" ? "error" : undefined });
   }
@@ -254,7 +255,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     setMessages(turns.flatMap<Message>(turn => [
       { id: nextId(), role: "user", text: turn.question },
       { id: nextId(), role: "assistant", kind: "text", text: turn.answer,
-        guide: guideFor(turn), replyId: turn.replyId, vote: turn.vote, sources: turn.sources, analysis: turn.analysis },
+        guide: guideFor(turn), replyId: turn.replyId, vote: turn.vote, sources: turn.sources, isNews: !!turn.news || !!turn.intent?.endsWith("_NEWS"), analysis: turn.analysis },
     ]));
   }, [selection, portfolioLoaded, portfolios]);
   const send = async (overrideText?: string, requestedNews?: NewsRequest) => {
@@ -703,7 +704,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
                           setInput(text);
                           inputRef.current?.focus();
                         } : undefined} />
-                    ) : m.kind === "text" && !m.tone ? <AnswerText text={displayStockText(m.text, stocks)} /> : <p
+                    ) : m.kind === "text" && !m.tone ? <AnswerText news={m.isNews} text={displayStockText(m.text, stocks)} /> : <p
                       className={`text-sm leading-relaxed whitespace-pre-wrap break-words [word-break:keep-all] ${
                         m.kind === "text" && m.tone === "error" ? "text-destructive" : "text-muted-foreground"
                       }`}

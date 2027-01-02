@@ -1,15 +1,21 @@
+import { Newspaper } from "lucide-react";
+import { reviewCard } from "./ReviewAnswer";
 const changeRow = /^(.+?)\s{2}([+-]?\d+\.\d+%)\s{2}\((\d{4}-\d\d-\d\d → \d{4}-\d\d-\d\d)\)$/;
 
-export function AnswerText({ text }: { text: string }) {
+export function AnswerText({ text, news }: { text: string; news?: boolean }) {
   const blocks = text.trim().split(/\r?\n(?:[ \t]*\r?\n)+/);
   return (
     <div className="ai-answer max-w-[42rem] space-y-5 text-[15px] leading-[1.8] text-foreground tabular-nums [overflow-wrap:anywhere] [word-break:keep-all] md:text-base">
       {blocks.map((block, i) => {
         const lines = block.split(/\r?\n/);
+        const card = reviewCard(lines);
+        if (card) return <div key={i}>{card}</div>;
+        const isNews = news || block.startsWith("최근 보유 종목 뉴스 ·");
         const rows = lines.map(line => line.match(changeRow));
         const dates = rows[0]?.[3];
         const shared = dates && rows.every(row => !row || row[3] === dates);
-        return <div key={i} className="space-y-1.5">
+        return <div key={i} className={isNews ? "answer-news" : "space-y-1.5"}>
+          {isNews && !i && <div className="review-label"><Newspaper size={16} aria-hidden />종목 뉴스</div>}
           {shared && <p className="text-sm text-muted-foreground">{dates}</p>}
           {lines.map((line, j) => {
             const row = rows[j];

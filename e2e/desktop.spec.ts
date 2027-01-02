@@ -253,7 +253,7 @@ test('다른 종목을 선택해도 어제 규글 어땠어 질문은 종목을 
   expect(errors).toEqual([]);
 });
 
-test('보유 종목 하루 뉴스 버튼과 직접 입력 모두 선택한 포트폴리오로 조회한다', async ({ page }) => {
+test('보유 종목 하루 뉴스의 여러 표현을 선택한 포트폴리오로 조회한다', async ({ page }) => {
   const errors = await mockDashboard(page);
   const requests: unknown[] = [];
   await page.route('**/api/v1/qa/ask', async (route) => {
@@ -261,7 +261,9 @@ test('보유 종목 하루 뉴스 버튼과 직접 입력 모두 선택한 포�
     await route.fulfill({ json: { success: true, data: { answer: '보유 종목 뉴스 ' + requests.length } } });
   });
   await page.goto('/?tab=assistant');
-  await page.getByRole('button', { name: '보유 종목의 오늘 뉴스 요약해줘' }).click();
+  await expect(page.getByLabel('기록할 포트폴리오')).toBeVisible();
+  await page.getByLabel('메시지 입력').fill('보유 종목의 오늘 뉴스 요약해줘');
+  await page.getByLabel('메시지 입력').press('Enter');
   await expect(page.getByText('보유 종목 뉴스 1')).toBeVisible();
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
@@ -542,6 +544,7 @@ test('포트폴리오 비교 후 QQQ와 매수일별 후속 질문을 이어간�
   await expect(page.getByLabel('기록할 포트폴리오')).toBeVisible();
   await page.getByRole('button', { name: 'S&P500에 투자했다면?' }).click();
   await expect(page.getByText('SPY 평가액 $6,160.00')).toBeVisible();
+  await expect(page.locator('.review-card').first()).toContainText('SPY 평가액 $6,160.00');
   await page.getByRole('button', { name: '그럼 QQQ는?' }).click();
   await expect(page.getByText('QQQ 평가액 $6,720.00')).toBeVisible();
   await page.getByRole('button', { name: '매수일별로 보여줘' }).click();
@@ -565,6 +568,7 @@ test('휴대폰 혼합 통화 계좌에서 전체 손익과 환차익을 구분�
   await page.getByLabel('메시지 입력').fill('배당과 환차익을 포함한 총손익은?');
   await page.getByLabel('메시지 입력').press('Enter');
   await expect(page.getByText('전체 누적 손익 추정 ₩25,000')).toBeVisible();
+  await expect(page.locator('.review-card').first()).toContainText('전체 누적 손익 추정 ₩25,000');
   await expect.poll(() => page.getByText('전체 누적 손익 추정 ₩25,000').evaluate(el => Math.round(el.getBoundingClientRect().top - el.parentElement!.parentElement!.getBoundingClientRect().top))).toBeGreaterThanOrEqual(0);
   await page.getByRole('button', { name: '환차익만 보여줘' }).click();
   await expect(page.getByText('AAPL  ₩10,000')).toBeVisible();
@@ -1658,4 +1662,27 @@ test('인기 질문은 집계된 주제를 먼저 보여주고 다른 질문으�
   await expect(cards.getByText('인기', { exact: true })).toHaveCount(2);
   await page.getByRole('button', { name: '다른 질문' }).click();
   await expect(cards.getByRole('button').first()).not.toContainText('매매 습관');
+});
+
+test('맞춤 질문의 종목 뉴스는 뉴스 카드로 표시한다', async ({ page }) => {
+  await mockDashboard(page);
+  await page.route('**/api/v1/qa/ask', route => route.fulfill({
+    json: { data: { questionType: 'STOCK_NEWS', answer: '주요 소식\n분기 실적 발표' } },
+  }));
+  await page.goto('/?tab=assistant');
+  await page.getByRole('button', { name: /최근 뉴스 알려줘/ }).click();
+  await expect(page.locator('.answer-news')).toContainText('분기 실적 발표');
+});
+
+test('맞춤 질문의 일간 등락은 종목별 막대와 계산 기준을 표시한다', async ({ page }) => {
+  await mockDashboard(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.route('**/api/v1/qa/ask', route => route.fulfill({
+    json: { data: { questionType: 'HOLDINGS_NEWS', answer: '주요 소식' } },
+  }));
+  await page.goto('/?tab=assistant');
+  await page.getByRole('button', { name: /오늘 내 종목은/ }).click();
+  await expect(page.locator('.review-stock [aria-hidden] > div').first()).toBeVisible();
+  await expect(page.locator('.review-note').first()).toContainText('현재 보유량');
+  await expect(page.locator('.answer-news')).toContainText('주요 소식');
 });

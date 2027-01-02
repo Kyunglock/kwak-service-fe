@@ -69,6 +69,13 @@ export function looksLikeTrade(text: string): boolean {
   return TRADE_QTY.test(text) && TRADE_VERB.test(text);
 }
 
+export function isPositionSync(text: string): boolean {
+  const s = text.replace(/\s+/g, "");
+  if (!/\d주(?!일)/.test(s) || /어때|얼마|수익률|전망|분석|뉴스|할까|하면|[?？]/.test(s)) return false;
+  return /주(?:를|가|는)?(?:보유|가지고있|갖고있|들고있|남았|남아)|맞춰|맞추|동기화|싱크|잔고|잔량|보유수량/.test(s)
+    || /현재|보유/.test(s) && /평단|평균/.test(s);
+}
+
 export function detectQuestionIntent(text: string): boolean {
   if (looksLikeTrade(text)) return false;
   if (/^(?:구글|규글|google|googl?)\s*[?？!]*$/i.test(text.trim())) return true;
@@ -86,7 +93,7 @@ export function routeInput(input: {
   text: string;
   hasFollowUp: boolean;
 }): "question" | "trade" | "ambiguous" {
-  if (looksLikeTrade(input.text)) return "trade";
+  if (isPositionSync(input.text) || looksLikeTrade(input.text)) return "trade";
   if (input.hasFollowUp) return "question";
   if (detectQuestionIntent(input.text)) return "question";
   // 수량·가격만 적은 기록과 짧은 매매 문장도 기존 초안 경로로 보낸다.

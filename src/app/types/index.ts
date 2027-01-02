@@ -638,6 +638,7 @@ export interface TradeDraftItem {
 }
 
 export interface TradeDraftResponse {
+  positionSync?: boolean;
   draftId: string;
   portfolioId: number;
   items: TradeDraftItem[];

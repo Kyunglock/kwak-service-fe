@@ -231,12 +231,13 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
                     <Label className="text-xs text-faint-foreground">종목명</Label>
                     <div className="flex items-center justify-between gap-2 min-h-9 text-sm">
                       <strong>{resolvedName}</strong>
-                      <button type="button" className="text-xs text-primary" onClick={() =>
+                      <button hidden={draft.positionSync} type="button" className="text-xs text-primary" onClick={() =>
                         updateRow(row.lineNo, { stockCd: "", stockNm: "", rawName: "" })}>변경</button>
                     </div>
                   </> : <>
                   <Label className="text-xs text-faint-foreground">종목코드</Label>
                   <Input
+                    readOnly={draft.positionSync}
                     value={row.stockCd}
                     onChange={(e) =>
                       updateRow(row.lineNo, {
@@ -256,6 +257,7 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
                 <div>
                   <Label className="text-xs text-faint-foreground">유형</Label>
                   <select
+                    disabled={draft.positionSync}
                     value={row.transType}
                     onChange={(e) =>
                       updateRow(row.lineNo, {
@@ -285,17 +287,19 @@ export function TradeDraftCard({ draft, onSaved, holdings }: TradeDraftCardProps
                     type="number"
                     min="0"
                     step="any"
+                    readOnly={draft.positionSync}
                     value={row.qty}
                     onChange={(e) => updateRow(row.lineNo, { qty: e.target.value })}
                     className={FIELD_CLASS}
                   />
                 </div>
                 <div>
-                  <Label className="text-xs text-faint-foreground">단가</Label>
+                  <Label className="text-xs text-faint-foreground">{draft.positionSync && row.transType === "BUY" ? "추정 단가" : "단가"}</Label>
                   <Input
                     type="number"
                     min="0"
                     step="any"
+                    readOnly={draft.positionSync && row.transType === "BUY"}
                     value={row.price}
                     onChange={(e) =>
                       updateRow(row.lineNo, { price: e.target.value })

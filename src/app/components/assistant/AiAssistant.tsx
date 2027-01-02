@@ -15,7 +15,7 @@ import { captureTradeText } from "@/app/services/tradeCaptureService";
 import { askMarketQuestion } from "@/app/services/marketQuestionService";
 import { QuestionGuide } from "./QuestionGuide";
 import { AnswerText } from "./AnswerText";
-import { guideFor, isDividendAnalysisQuestion, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, routeInput } from "./questionIntent";
+import { guideFor, isDividendAnalysisQuestion, isHoldingsNewsQuestion, isMarketBriefingQuestion, mentionsAlphabet, looksLikeQuestion, isPositionSync, routeInput } from "./questionIntent";
 import { TradeDraftCard } from "./TradeDraftCard";
 import { MiniPortfolio } from "./MiniPortfolio";
 import { approvedIntent, overview, overviewIntent, period, type Rule } from "./overview";
@@ -262,7 +262,9 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
     if (pending) return;
     let text = (overrideText ?? input).trim();
     if (!text) return;
-    if (!messages.length && !scope && !requestedNews && portfolioId) {
+    const syncing = isPositionSync(text);
+    if (syncing) setPurchase(undefined);
+    if (!syncing && !messages.length && !scope && !requestedNews && portfolioId) {
       if (purchase) {
         const value = purchaseValue(text, purchase);
         if (!value) {
@@ -284,12 +286,12 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
         }
       }
     }
-    const detail = requestedNews ?? detailRequest(text, lastNews, holdings);
+    const detail = syncing ? undefined : requestedNews ?? detailRequest(text, lastNews, holdings);
     const route = routeInput({ text, hasFollowUp: !!followUp });
     const rule = route === "trade" ? undefined : approvedIntent(text, rules);
     const plan: OverviewContext | undefined = rule === "PORTFOLIO_OVERVIEW"
       ? { days: period(text), purpose: "overview" }
-      : !rule ? overviewIntent(text, context, holdings) : undefined;
+      : !syncing && !rule ? overviewIntent(text, context, holdings) : undefined;
     const stockAnalysis = scope && !(mentionsAlphabet(text) && /수익률/.test(text))
       ? /매수.*미리보기/.test(text)
         ? "매수 미리보기"
@@ -299,7 +301,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
             ? "종목 개요"
             : ""
       : "";
-    const reviewRequest = plan || rule ? undefined : reviewTopic(text, topic) ?? (asksReceivedDividends(text) ? "dividend" : undefined);
+    const reviewRequest = syncing || plan || rule ? undefined : reviewTopic(text, topic) ?? (asksReceivedDividends(text) ? "dividend" : undefined);
     setTopic(undefined);
     const analysis = stockAnalysis
       ? scope + " · " + stockAnalysis
@@ -310,7 +312,7 @@ export function AiAssistant({ stockPrices, selection, onStatus, onSaved }: {
           : /투자.*성향|성향.*점검/.test(text)
             ? "투자 성향 점검"
             : "";
-    if (!detail && !plan && !rule && !reviewRequest && analysis && (stockAnalysis === "매수 미리보기" || !/매수|매도|샀어|팔았/.test(text))) {
+    if (!syncing && !detail && !plan && !rule && !reviewRequest && analysis && (stockAnalysis === "매수 미리보기" || !/매수|매도|샀어|팔았/.test(text))) {
       push({ id: nextId(), role: "user", text });
       reply({ question: text, answer: analysis + " 탭을 열었어요.", analysis, intent: "PANEL" });
       openPanel(analysis);

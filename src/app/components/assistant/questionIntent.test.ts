@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectQuestionIntent, isHoldingsNewsQuestion, looksLikeQuestion, routeInput } from "./questionIntent";
+import { isPositionSync, detectQuestionIntent, isHoldingsNewsQuestion, looksLikeQuestion, routeInput } from "./questionIntent";
 
 // 매매기록 예문(AiAssistant.tsx 의 EXAMPLES 앞 3개)이 질문으로 오탐되지 않는 것이
 // 이 테스트의 핵심이다 — 오탐되면 매매기록을 입력했는데 시황 질문 경로로 새서
@@ -130,4 +130,14 @@ describe("routeInput", () => {
     expect(route("애플 어제 무슨 일 있었어?")).toBe("question");
     expect(route("엔비디아 2주 매수, 단가는 180.5")).toBe("trade");
   });
+});
+
+it("계좌 잔고 입력은 되묻기 중에도 매매 초안으로 보낸다", () => {
+  for (const text of ["현재 내 계좌에 구글 알파벳A 주식152주 가지고 있고 현재 매입평균가는 274달러야 12월 31일에 매수했어",
+    "GOOGL 152주 평단 274달러로 맞춰줘", "구글 현재 50주 남았어"]) {
+    expect(isPositionSync(text)).toBe(true);
+    expect(routeInput({ text, hasFollowUp: true })).toBe("trade");
+  }
+  expect(isPositionSync("구글 152주 274달러에 매수했어")).toBe(false);
+  expect(isPositionSync("구글 152주 보유 중인데 수익률은?")).toBe(false);
 });
